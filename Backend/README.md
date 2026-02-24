@@ -146,8 +146,8 @@ This provides a balanced view of overall event importance.
 
 ## 🛠️ Technology Stack
 
-- **Java**: 17
-- **Spring Boot**: 3.2.2
+- **Java**: 21
+- **Spring Boot**: 3.4.2
 - **Spring Data JPA**: For data persistence
 - **PostgreSQL**: Database
 - **Lombok**: Reduce boilerplate code
@@ -191,7 +191,7 @@ Backend/
 
 ### Prerequisites
 
-- Java 17 or higher
+- Java 21 or higher
 - Maven 3.6 or higher
 - PostgreSQL 12 or higher
 - Git
@@ -440,7 +440,7 @@ spring.jpa.show-sql=true              # Show SQL queries in console
 
 3. **Build Failures**
    - Run `mvn clean` before building
-   - Verify Java 17 is installed: `java -version`
+   - Verify Java 21 is installed: `java -version`
    - Check Maven installation: `mvn -version`
 
 ## 📝 Notes
