@@ -1,0 +1,38 @@
+### Register a New User
+POST http://localhost:8080/users/register
+Content-Type: application/json
+
+{
+  "name": "Nisith",
+  "email": "jayasuriya@kotteKota.com",
+  "password": "myPassword456"
+}
+
+###
+
+### Get All Users
+GET http://localhost:8080/users/all
+
+###
+
+### Schedule a New Meeting
+POST http://localhost:8080/meetings/schedule
+Content-Type: application/json
+
+{
+  "eventType": "GROUP",
+  "title": "Meet our TA",
+  "description": "Weekly team meeting",
+  "startTime": "2026-10-01T10:00:00",
+  "endTime": "2026-10-01T11:00:00",
+  "priority": "HIGH",
+  "status": "CONFIRMED",
+  "organizer": {
+    "id": 1
+  }
+}
+
+###
+
+### Get All Meetings
+GET http://localhost:8080/meetings/all
