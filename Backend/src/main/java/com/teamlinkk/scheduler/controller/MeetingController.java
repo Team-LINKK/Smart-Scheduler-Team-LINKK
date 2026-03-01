@@ -6,11 +6,7 @@ import java.util.Map;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 import com.teamlinkk.scheduler.dao.EventRepository;
 import com.teamlinkk.scheduler.dao.UserRepository;
@@ -63,6 +59,13 @@ public class MeetingController {
     @PostMapping("/schedule")
     public ResponseEntity<?> schedule(@RequestBody Event event) {
         try {
+            // Check if the organizer exists before proceeding
+            if (!userRepository.existsById(event.getOrganizer().getId())) {
+                return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
+                        "message", "Error: Organizer not found."
+                ));
+            }
+
             Event savedEvent = meetingManager.addEvent(event);
             return ResponseEntity.ok(Map.of(
                     "message", "Success",
@@ -77,6 +80,24 @@ public class MeetingController {
     }
 
     /**
+     * Endpoint to cancel a meeting by its ID.
+     */
+    @DeleteMapping("/cancel/{id}")
+    public ResponseEntity<?> cancelMeeting(@PathVariable long id) {
+        try {
+            meetingManager.cancelMeeting(id);
+            return ResponseEntity.ok(Map.of(
+                    "message", "Meeting canceled successfully"
+            ));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
+                    "message", "Meeting not found",
+                    "error", e.getMessage()
+            ));
+        }
+    }
+
+    /**
      * Minimal DTO for a new meeting request.
      */
     public record NewMeetingRequest(
@@ -85,6 +106,7 @@ public class MeetingController {
             LocalDateTime endTime
     ) {
     }
+
     /**
      * Endpoint to retrieve all scheduled meetings.
      * This uses the eventRepository that was previously 'unused'.

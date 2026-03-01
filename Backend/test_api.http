@@ -3,9 +3,9 @@ POST http://localhost:8080/users/register
 Content-Type: application/json
 
 {
-  "name": "Nisith",
-  "email": "jayasuriya@kotteKota.com",
-  "password": "myPassword456"
+  "name": "Janiru",
+  "email": "kotaJaniru@chutiBatti.com",
+  "password": "mnThamaiKota123"
 }
 
 ###
@@ -20,12 +20,12 @@ POST http://localhost:8080/meetings/schedule
 Content-Type: application/json
 
 {
-  "eventType": "GROUP",
-  "title": "Meet our TA",
-  "description": "Weekly team meeting",
-  "startTime": "2026-10-01T10:00:00",
-  "endTime": "2026-10-01T11:00:00",
-  "priority": "HIGH",
+  "eventType": "ONE_ON_ONE",
+  "title": "Meet Nimith to plan a SLRC",
+  "description": "Discuss about the cam moule",
+  "startTime": "2026-03-02T12:00:00",
+  "endTime": "2026-03-02T12:30:00",
+  "priority": "LOW",
   "status": "CONFIRMED",
   "organizer": {
     "id": 1
@@ -36,3 +36,6 @@ Content-Type: application/json
 
 ### Get All Meetings
 GET http://localhost:8080/meetings/all
+
+### Cancel a Meeting
+DELETE http://localhost:8080/meetings/cancel/6

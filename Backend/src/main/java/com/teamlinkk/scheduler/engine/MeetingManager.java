@@ -1,12 +1,13 @@
 package com.teamlinkk.scheduler.engine;
 
+import org.springframework.stereotype.Service;
+
 import com.teamlinkk.scheduler.dao.EventRepository;
 import com.teamlinkk.scheduler.dao.UserRepository;
 import com.teamlinkk.scheduler.enums.Priority;
 import com.teamlinkk.scheduler.models.Event;
 import com.teamlinkk.scheduler.models.TimeSlot;
 import com.teamlinkk.scheduler.models.User;
-import org.springframework.stereotype.Service;
 
 /**
  * Core scheduling engine.
@@ -56,8 +57,11 @@ public class MeetingManager {
         if (event == null || event.getOrganizer() == null) {
             throw new IllegalArgumentException("Event and organizer are required");
         }
+
+        // Check if the organizer exists
         User organizer = userRepository.findById(event.getOrganizer().getId())
                 .orElseThrow(() -> new IllegalArgumentException("Organizer not found"));
+
         event.setOrganizer(organizer);
         TimeSlot slot = new TimeSlot(event.getStartTime(), event.getEndTime());
         if (!checkAvailability(organizer, slot)) {
@@ -65,6 +69,18 @@ public class MeetingManager {
                     "Organizer has a conflicting event in this time slot.");
         }
         return eventRepository.save(event);
+    }
+
+    /**
+     * Cancels a meeting by its ID.
+     *
+     * @param id the ID of the meeting to cancel
+     * @throws IllegalArgumentException if the meeting is not found
+     */
+    public void cancelMeeting(long id) {
+        Event event = eventRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Meeting with ID " + id + " not found"));
+        eventRepository.delete(event);
     }
 
     /**
