@@ -3,9 +3,9 @@ POST http://localhost:8080/users/register
 Content-Type: application/json
 
 {
-  "name": "Janiru",
-  "email": "kotaJaniru@chutiBatti.com",
-  "password": "mnThamaiKota123"
+  "name": "Kavindu",
+  "email": "mamaiMihisara@chad.com",
+  "password": "mihisarakavixd123"
 }
 
 ###
@@ -38,4 +38,4 @@ Content-Type: application/json
 GET http://localhost:8080/meetings/all
 
 ### Cancel a Meeting
-DELETE http://localhost:8080/meetings/cancel/6
+DELETE http://localhost:8080/meetings/cancel/8
