@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 
-function Login({ onLogin }) {
+function Login({ onLogin, onSwitchToRegister }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -92,9 +92,17 @@ function Login({ onLogin }) {
         <button
           type="submit"
           disabled={isLoading}
-          className="w-full bg-gray-800 text-white font-bold py-3 rounded-xl hover:bg-black transition-colors shadow-md disabled:bg-gray-500 disabled:cursor-not-allowed"
+          className="w-full bg-gray-800 text-white font-bold py-3 rounded-xl hover:bg-black transition-colors shadow-md disabled:bg-gray-500 disabled:cursor-not-allowed mb-4"
         >
           {isLoading ? 'LOGGING IN...' : 'LOGIN'}
+        </button>
+        
+        <button
+          type="button"
+          onClick={onSwitchToRegister}
+          className="text-pink-700 font-bold hover:text-pink-800 transition-colors"
+        >
+          Don't have an account? Register
         </button>
       </form>
     </div>

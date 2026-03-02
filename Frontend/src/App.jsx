@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import Login from './components/Login';
+import Register from './components/Register';
 import CalendarGrid from './components/CalendarGrid';
 import Sidebar from './components/Sidebar';
 
@@ -10,6 +11,7 @@ function App() {
   const [events, setEvents] = useState([]);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [viewMode, setViewMode] = useState('Month');
+  const [showRegister, setShowRegister] = useState(false);
 
   // Fetch events from the backend
   const fetchEvents = async () => {
@@ -50,13 +52,26 @@ function App() {
     }
   }, []);
 
-  // Render Login or Dashboard
+  // Render Login, Register, or Dashboard
   if (!isLoggedIn) {
-    return <Login onLogin={(user) => {
-      setIsLoggedIn(true);
-      setCurrentUser(user.name || user);
-      fetchEvents();
-    }} />;
+    if (showRegister) {
+      return <Register 
+        onRegister={(user) => {
+          setIsLoggedIn(true);
+          setCurrentUser(user.name || user);
+          fetchEvents();
+        }}
+        onBackToLogin={() => setShowRegister(false)}
+      />;
+    }
+    return <Login 
+      onLogin={(user) => {
+        setIsLoggedIn(true);
+        setCurrentUser(user.name || user);
+        fetchEvents();
+      }}
+      onSwitchToRegister={() => setShowRegister(true)}
+    />;
   }
 
   return (
