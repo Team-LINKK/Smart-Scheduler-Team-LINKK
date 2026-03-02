@@ -78,7 +78,12 @@ function App() {
         </div>
 
         {/* Calendar Grid */}
-        <CalendarGrid events={events} viewMode={viewMode} setViewMode={setViewMode} />
+        <CalendarGrid 
+          events={events} 
+          viewMode={viewMode} 
+          setViewMode={setViewMode} 
+          onEventDeleted={fetchEvents} /* <--- Make sure this is here! */
+        />
 
         {/* Sidebar */}
         <Sidebar
