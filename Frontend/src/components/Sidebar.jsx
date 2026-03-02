@@ -34,7 +34,7 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved })
       endTime: `${toDate}T${toTime}:00`,
       priority: mappedPriority,
       status: "CONFIRMED",
-      organizer: { id: 1 }
+      organizer: { id: currentUser.id }
     };
 
     try {
