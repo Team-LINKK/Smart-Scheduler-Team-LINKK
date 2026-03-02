@@ -2,6 +2,7 @@ package com.teamlinkk.scheduler.controller;
 
 import com.teamlinkk.scheduler.dao.UserRepository;
 import com.teamlinkk.scheduler.models.User;
+import org.springframework.lang.NonNull;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -21,7 +22,7 @@ public class UserController {
     }
 
     @PostMapping("/register")
-    public User register(@RequestBody User user) {
+    public User register(@RequestBody @NonNull User user) {
         return userRepository.save(user);
     }
 

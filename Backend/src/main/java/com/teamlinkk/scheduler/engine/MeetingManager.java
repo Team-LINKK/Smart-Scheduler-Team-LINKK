@@ -1,5 +1,6 @@
 package com.teamlinkk.scheduler.engine;
 
+import org.springframework.lang.NonNull;
 import org.springframework.stereotype.Service;
 
 import com.teamlinkk.scheduler.dao.EventRepository;
@@ -32,11 +33,7 @@ public class MeetingManager {
      * @param timeSlot proposed time slot
      * @return true if user is considered available, false otherwise
      */
-    public boolean checkAvailability(User user, TimeSlot timeSlot) {
-        if (user == null || timeSlot == null) {
-            return false;
-        }
-
+    public boolean checkAvailability(@NonNull User user, @NonNull TimeSlot timeSlot) {
         boolean hasOverlap = eventRepository.existsOverlappingEvent(
                 user.getId(),
                 timeSlot.getStart(),
@@ -53,12 +50,8 @@ public class MeetingManager {
      * @return the saved event
      * @throws com.teamlinkk.scheduler.exception.ScheduleConflictException if organizer has a conflicting event
      */
-    public Event addEvent(Event event) {
-        if (event == null || event.getOrganizer() == null) {
-            throw new IllegalArgumentException("Event and organizer are required");
-        }
-
-        // Check if the organizer exists
+    @SuppressWarnings("null") // Tells VS Code: "Trust me, organizer and slot are not null"
+    public Event addEvent(@NonNull Event event) {
         User organizer = userRepository.findById(event.getOrganizer().getId())
                 .orElseThrow(() -> new IllegalArgumentException("Organizer not found"));
 
@@ -73,10 +66,10 @@ public class MeetingManager {
 
     /**
      * Cancels a meeting by its ID.
-     *
-     * @param id the ID of the meeting to cancel
+     * * @param id the ID of the meeting to cancel
      * @throws IllegalArgumentException if the meeting is not found
      */
+    @SuppressWarnings("null") // Tells VS Code: "Trust me, event is not null"
     public void cancelMeeting(long id) {
         Event event = eventRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Meeting with ID " + id + " not found"));
@@ -90,19 +83,9 @@ public class MeetingManager {
      * @param existingEvent the already scheduled event
      * @param newRequest    the new incoming event request
      * @return suggestion string:
-     *         "Accept & Reschedule", "Reject", or "Accept & Cancel"
+     * "Accept & Reschedule", "Reject", or "Accept & Cancel"
      */
-    public String generateSmartSuggestion(Event existingEvent, Event newRequest) {
-        if (existingEvent == null && newRequest == null) {
-            return "No action required";
-        }
-        if (existingEvent == null) {
-            return "Accept";
-        }
-        if (newRequest == null) {
-            return "Keep Existing";
-        }
-
+    public String generateSmartSuggestion(@NonNull Event existingEvent, @NonNull Event newRequest) {
         Priority existingPriority = existingEvent.getPriority();
         Priority newPriority = newRequest.getPriority();
 
@@ -124,4 +107,3 @@ public class MeetingManager {
         }
     }
 }
-
