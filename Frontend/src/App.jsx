@@ -36,17 +36,25 @@ function App() {
   useEffect(() => {
     const savedUser = localStorage.getItem('smart_calendar_user');
     if (savedUser) {
-      setIsLoggedIn(true);
-      setCurrentUser(savedUser);
-      fetchEvents();
+      try {
+        const user = JSON.parse(savedUser);
+        setIsLoggedIn(true);
+        setCurrentUser(user.name || user);
+        fetchEvents();
+      } catch (error) {
+        // If parsing fails, treat as old format string
+        setIsLoggedIn(true);
+        setCurrentUser(savedUser);
+        fetchEvents();
+      }
     }
   }, []);
 
   // Render Login or Dashboard
   if (!isLoggedIn) {
-    return <Login onLogin={(username) => {
+    return <Login onLogin={(user) => {
       setIsLoggedIn(true);
-      setCurrentUser(username);
+      setCurrentUser(user.name || user);
       fetchEvents();
     }} />;
   }

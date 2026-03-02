@@ -50,6 +50,37 @@ public class UserController {
         return savedUser;
     }
 
+    @PostMapping("/login")
+    public Map<String, Object> login(@RequestBody @NonNull Map<String, String> loginData) {
+        String email = loginData.get("email");
+        String password = loginData.get("password");
+        
+        // Find user by email
+        var userOptional = userRepository.findByEmail(email);
+        
+        if (userOptional.isEmpty()) {
+            return Map.of("success", false, "message", "Invalid email or password");
+        }
+        
+        User user = userOptional.get();
+        
+        // Find authentication record
+        var authOptional = authenticationRepository.findByUser(user);
+        
+        if (authOptional.isEmpty()) {
+            return Map.of("success", false, "message", "Invalid email or password");
+        }
+        
+        Authentication auth = authOptional.get();
+        
+        // Verify password
+        if (passwordEncoder.matches(password, auth.getHashedPassword())) {
+            return Map.of("success", true, "message", "Login successful", "user", user);
+        } else {
+            return Map.of("success", false, "message", "Invalid email or password");
+        }
+    }
+
     @GetMapping("/all")
     public List<User> getAllUsers() {
         return userRepository.findAll();

@@ -1,14 +1,48 @@
 import React, { useState } from 'react';
 
 function Login({ onLogin }) {
-  const [username, setUsername] = useState('');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
 
-  const handleLogin = (e) => {
+  const handleLogin = async (e) => {
     e.preventDefault();
-    if (username.trim() === '') return;
-    localStorage.setItem('smart_calendar_user', username);
-    onLogin(username);
+    setError('');
+    setIsLoading(true);
+
+    if (email.trim() === '' || password.trim() === '') {
+      setError('Email and password are required');
+      setIsLoading(false);
+      return;
+    }
+
+    try {
+      const response = await fetch('http://localhost:8080/users/login', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          email: email,
+          password: password,
+        }),
+      });
+
+      const data = await response.json();
+
+      if (data.success) {
+        localStorage.setItem('smart_calendar_user', JSON.stringify(data.user));
+        onLogin(data.user);
+      } else {
+        setError(data.message || 'Login failed');
+      }
+    } catch (err) {
+      setError('Error connecting to server. Please try again.');
+      console.error('Login error:', err);
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -32,10 +66,10 @@ function Login({ onLogin }) {
         </div>
         <div className="w-full mb-6">
           <input
-            type="text"
-            placeholder="USERNAME"
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
+            type="email"
+            placeholder="EMAIL"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
             required
             className="w-full border-2 border-gray-600 rounded-xl px-4 py-3 text-gray-700 font-bold tracking-wider focus:outline-none focus:border-pink-700 placeholder-gray-500 bg-transparent"
           />
@@ -50,11 +84,17 @@ function Login({ onLogin }) {
             className="w-full border-2 border-gray-600 rounded-xl px-4 py-3 text-gray-700 font-bold tracking-wider focus:outline-none focus:border-pink-700 placeholder-gray-500 bg-transparent"
           />
         </div>
+        {error && (
+          <div className="w-full mb-6 p-3 bg-red-100 border-2 border-red-400 rounded-lg text-red-700 text-sm font-bold text-center">
+            {error}
+          </div>
+        )}
         <button
           type="submit"
-          className="w-full bg-gray-800 text-white font-bold py-3 rounded-xl hover:bg-black transition-colors shadow-md"
+          disabled={isLoading}
+          className="w-full bg-gray-800 text-white font-bold py-3 rounded-xl hover:bg-black transition-colors shadow-md disabled:bg-gray-500 disabled:cursor-not-allowed"
         >
-          LOGIN
+          {isLoading ? 'LOGGING IN...' : 'LOGIN'}
         </button>
       </form>
     </div>
