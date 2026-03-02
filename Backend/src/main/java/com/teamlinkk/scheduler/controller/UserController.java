@@ -1,8 +1,11 @@
 package com.teamlinkk.scheduler.controller;
 
+import com.teamlinkk.scheduler.dao.AuthenticationRepository;
 import com.teamlinkk.scheduler.dao.UserRepository;
+import com.teamlinkk.scheduler.models.Authentication;
 import com.teamlinkk.scheduler.models.User;
 import org.springframework.lang.NonNull;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -10,20 +13,41 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/users")
 public class UserController {
 
     private final UserRepository userRepository;
+    private final AuthenticationRepository authenticationRepository;
+    private final BCryptPasswordEncoder passwordEncoder;
 
-    public UserController(UserRepository userRepository) {
+    public UserController(UserRepository userRepository, AuthenticationRepository authenticationRepository) {
         this.userRepository = userRepository;
+        this.authenticationRepository = authenticationRepository;
+        this.passwordEncoder = new BCryptPasswordEncoder();
     }
 
     @PostMapping("/register")
-    public User register(@RequestBody @NonNull User user) {
-        return userRepository.save(user);
+    public User register(@RequestBody @NonNull Map<String, String> registrationData) {
+        // Extract user data
+        String name = registrationData.get("name");
+        String email = registrationData.get("email");
+        String password = registrationData.get("password");
+        
+        // Create and save user
+        User user = new User();
+        user.setName(name);
+        user.setEmail(email);
+        User savedUser = userRepository.save(user);
+        
+        // Hash password and save authentication
+        String hashedPassword = passwordEncoder.encode(password);
+        Authentication authentication = new Authentication(savedUser, hashedPassword);
+        authenticationRepository.save(authentication);
+        
+        return savedUser;
     }
 
     @GetMapping("/all")
