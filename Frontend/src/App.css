@@ -1,42 +1,110 @@
+/* ===== Smart Calendar – Global Styles ===== */
+
+/* Smooth scrolling & dark base */
+html {
+  scroll-behavior: smooth;
+  color-scheme: dark;
+}
+
+body {
+  margin: 0;
+  background-color: #0f172a; /* slate-900 */
+  color: #e2e8f0;            /* slate-200 */
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
 #root {
-  max-width: 1280px;
-  margin: 0 auto;
-  padding: 2rem;
-  text-align: center;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  text-align: left;
 }
 
-.logo {
-  height: 6em;
-  padding: 1.5em;
-  will-change: filter;
-  transition: filter 300ms;
+/* ===== Custom scrollbar (Webkit) ===== */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
 }
-.logo:hover {
-  filter: drop-shadow(0 0 2em #646cffaa);
+::-webkit-scrollbar-track {
+  background: transparent;
 }
-.logo.react:hover {
-  filter: drop-shadow(0 0 2em #61dafbaa);
+::-webkit-scrollbar-thumb {
+  background: #334155; /* slate-700 */
+  border-radius: 9999px;
 }
-
-@keyframes logo-spin {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
+::-webkit-scrollbar-thumb:hover {
+  background: #475569; /* slate-600 */
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  a:nth-of-type(2) .logo {
-    animation: logo-spin infinite 20s linear;
-  }
+/* Firefox scrollbar */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #334155 transparent;
 }
 
-.card {
-  padding: 2em;
+/* ===== Selection highlight ===== */
+::selection {
+  background: rgba(99, 102, 241, 0.35); /* indigo tint */
+  color: #fff;
 }
 
-.read-the-docs {
-  color: #888;
+/* ===== Focus-visible ring for accessibility ===== */
+:focus-visible {
+  outline: 2px solid #6366f1; /* indigo-500 */
+  outline-offset: 2px;
+  border-radius: 4px;
 }
+
+/* ===== Smooth transitions on interactive elements ===== */
+button, a, input, select, textarea {
+  transition: all 0.15s ease;
+}
+
+/* ===== Backdrop blur for modals ===== */
+.backdrop-blur-sm {
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+}
+
+/* ===== Calendar event card hover glow ===== */
+[class*="border-l-rose"],
+[class*="border-l-amber"],
+[class*="border-l-sky"] {
+  transition: filter 0.2s ease, transform 0.15s ease;
+}
+[class*="border-l-rose"]:hover,
+[class*="border-l-amber"]:hover,
+[class*="border-l-sky"]:hover {
+  filter: brightness(1.15);
+  transform: translateY(-1px);
+}
+
+/* ===== Pulse animation for today's dot ===== */
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50%      { opacity: 0.6; transform: scale(1.4); }
+}
+
+/* ===== Slide-in for sidebar ===== */
+@keyframes slide-in-right {
+  from { transform: translateX(100%); }
+  to   { transform: translateX(0); }
+}
+
+/* ===== Fade-scale for modals ===== */
+@keyframes fade-scale-in {
+  from { opacity: 0; transform: scale(0.95); }
+  to   { opacity: 1; transform: scale(1); }
+}
+
+.fixed[class*="bg-black"] > div {
+  animation: fade-scale-in 0.2s ease-out;
+}
+
+/* ===== Native date/time input adjustments for dark mode ===== */
+input[type="date"],
+input[type="time"] {
+  color-scheme: dark;
+}
+

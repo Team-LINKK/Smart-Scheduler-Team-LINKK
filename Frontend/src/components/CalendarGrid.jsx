@@ -5,15 +5,16 @@ function CalendarGrid({ events, viewMode, setViewMode, onEventDeleted }) {
   const [displayDate, setDisplayDate] = useState(new Date());
   
   // Modal states
-  const [selectedDayEvents, setSelectedDayEvents] = useState(null); // The List Modal
-  const [selectedEvent, setSelectedEvent] = useState(null);         // The Detail/Delete Modal
+  const [selectedDayEvents, setSelectedDayEvents] = useState(null);
+  const [selectedEvent, setSelectedEvent] = useState(null);
+  const [activeView, setActiveView] = useState('week');
 
+  const actualToday = new Date();
+
+  // ===== Month view calculations =====
   const currentMonth = displayDate.getMonth(); 
   const currentYear = displayDate.getFullYear();
   const monthName = displayDate.toLocaleString('default', { month: 'long' });
-
-  const handlePrevMonth = () => setDisplayDate(new Date(currentYear, currentMonth - 1, 1));
-  const handleNextMonth = () => setDisplayDate(new Date(currentYear, currentMonth + 1, 1));
 
   const daysInMonthCount = new Date(currentYear, currentMonth + 1, 0).getDate();
   const daysInMonth = Array.from({ length: daysInMonthCount }, (_, i) => i + 1);
@@ -21,9 +22,65 @@ function CalendarGrid({ events, viewMode, setViewMode, onEventDeleted }) {
   const firstDayOfMonth = new Date(currentYear, currentMonth, 1).getDay();
   const startOffset = firstDayOfMonth === 0 ? 6 : firstDayOfMonth - 1;
   const blankDays = Array.from({ length: startOffset }, (_, i) => i);
-
   const daysOfWeek = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
-  const actualToday = new Date();
+
+  // ===== Week view calculations =====
+  const getStartOfWeek = (date) => {
+    const d = new Date(date);
+    const day = d.getDay();
+    const diff = d.getDate() - day + (day === 0 ? -6 : 1);
+    return new Date(d.getFullYear(), d.getMonth(), diff);
+  };
+
+  const weekStart = getStartOfWeek(displayDate);
+  const weekDays = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(weekStart);
+    d.setDate(d.getDate() + i);
+    return d;
+  });
+
+  const dayLabels = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
+  const timeSlots = Array.from({ length: 13 }, (_, i) => i + 7);
+
+  const formatHour = (h) => {
+    if (h === 0) return '12 AM';
+    if (h < 12) return `${h}:00 AM`;
+    if (h === 12) return '12:00 PM';
+    return `${h - 12}:00 PM`;
+  };
+
+  const isSameDay = (d1, d2) =>
+    d1.getDate() === d2.getDate() &&
+    d1.getMonth() === d2.getMonth() &&
+    d1.getFullYear() === d2.getFullYear();
+
+  // Navigation (handles both views)
+  const handlePrev = () => {
+    if (activeView === 'month') {
+      setDisplayDate(new Date(currentYear, currentMonth - 1, 1));
+    } else {
+      const d = new Date(displayDate);
+      d.setDate(d.getDate() - 7);
+      setDisplayDate(d);
+    }
+  };
+
+  const handleNext = () => {
+    if (activeView === 'month') {
+      setDisplayDate(new Date(currentYear, currentMonth + 1, 1));
+    } else {
+      const d = new Date(displayDate);
+      d.setDate(d.getDate() + 7);
+      setDisplayDate(d);
+    }
+  };
+
+  // Header display text
+  const weekEnd = new Date(weekStart);
+  weekEnd.setDate(weekEnd.getDate() + 6);
+  const headerText = activeView === 'week'
+    ? `${weekStart.toLocaleDateString('default', { month: 'short', day: 'numeric' })} – ${weekEnd.toLocaleDateString('default', { month: 'short', day: 'numeric', year: 'numeric' })}`
+    : `${monthName} ${currentYear}`;
 
   // 1. User clicks the DAY -> Opens the List
   const handleDayBoxClick = (eventsForThisDay, dayDate) => {
@@ -61,174 +118,277 @@ function CalendarGrid({ events, viewMode, setViewMode, onEventDeleted }) {
 
   const getPriorityStyle = (priority) => {
     switch (priority) {
-      case 'HIGH': return 'border-red-500 bg-red-50 text-red-700';
-      case 'MEDIUM': return 'border-orange-500 bg-orange-50 text-orange-700';
-      default: return 'border-green-500 bg-green-50 text-green-700';
+      case 'HIGH': return 'border-rose-500 bg-rose-500/20 text-rose-300';
+      case 'MEDIUM': return 'border-amber-500 bg-amber-500/20 text-amber-300';
+      default: return 'border-emerald-500 bg-emerald-500/20 text-emerald-300';
     }
   };
 
   return (
-    <div className="flex flex-col flex-grow relative">
-      
+    <div className="flex flex-col flex-grow relative bg-slate-900 text-white">
+
       {/* HEADER */}
-      <div className="p-8 flex justify-between items-center">
-        <div className="flex items-center gap-4">
-          <button onClick={handlePrevMonth} className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-gray-200 transition-colors text-gray-600 font-black text-xl">&lt;</button>
-          <h2 className="text-4xl font-black text-gray-800 tracking-wider w-64 text-center">
-            {monthName} {currentYear}
-          </h2>
-          <button onClick={handleNextMonth} className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-gray-200 transition-colors text-gray-600 font-black text-xl">&gt;</button>
+      <div className="px-6 pt-4 pb-3 flex justify-between items-center">
+        <div className="flex items-center gap-3">
+          <button onClick={handlePrev} className="w-8 h-8 rounded-lg flex items-center justify-center bg-slate-800 hover:bg-slate-700 border border-slate-700 transition-all text-slate-400 hover:text-white">
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
+          </button>
+          <h2 className="text-lg font-bold text-white select-none px-2">{headerText}</h2>
+          <button onClick={handleNext} className="w-8 h-8 rounded-lg flex items-center justify-center bg-slate-800 hover:bg-slate-700 border border-slate-700 transition-all text-slate-400 hover:text-white">
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
+          </button>
         </div>
-        <div className="flex bg-gray-200 rounded-xl p-1 border-2 border-gray-800">
-          <button className="px-6 py-2 rounded-lg font-bold transition-all bg-white shadow-sm border-2 border-gray-800 text-pink-700">Month</button>
-          <button className="px-6 py-2 rounded-lg font-bold transition-all text-gray-500 hover:text-gray-800">Week</button>
+        <div className="flex bg-slate-800 rounded-xl p-1 gap-1">
+          <button
+            onClick={() => setActiveView('month')}
+            className={`px-5 py-1.5 rounded-lg text-sm font-semibold transition-all ${activeView === 'month' ? 'bg-indigo-500 text-white shadow-lg shadow-indigo-500/25' : 'text-slate-400 hover:text-white'}`}
+          >Dashboard</button>
+          <button
+            onClick={() => setActiveView('week')}
+            className={`px-5 py-1.5 rounded-lg text-sm font-semibold transition-all ${activeView === 'week' ? 'bg-indigo-500 text-white shadow-lg shadow-indigo-500/25' : 'text-slate-400 hover:text-white'}`}
+          >Week View</button>
         </div>
       </div>
 
-      {/* GRID */}
-      <div className="p-8 pt-0 flex-grow">
-        <div className="grid grid-cols-7 gap-4 mb-4">
-          {daysOfWeek.map((day, index) => <div key={index} className="text-center font-black text-xl text-gray-400">{day}</div>)}
-        </div>
-        
-        <div className="grid grid-cols-7 gap-4">
-          {blankDays.map((_, index) => <div key={`blank-${index}`} className="h-28 border-2 border-transparent rounded-2xl p-2 bg-gray-50/50"></div>)}
-
-          {daysInMonth.map((date) => {
-            const eventsForThisDay = events.filter(event => {
-              if (!event.startTime) return false;
-              const eventDate = new Date(event.startTime);
-              return eventDate.getDate() === date && 
-                     eventDate.getMonth() === currentMonth && 
-                     eventDate.getFullYear() === currentYear;
-            });
-
-            const isToday = date === actualToday.getDate() && 
-                            currentMonth === actualToday.getMonth() && 
-                            currentYear === actualToday.getFullYear();
-
-            const isCrowded = eventsForThisDay.length > 2;
-            const hasEvents = eventsForThisDay.length > 0;
-            const currentDayDate = new Date(currentYear, currentMonth, date);
-
-            return (
-              <div 
-                key={date} 
-                // --- CHANGED: Clicking the day box handles ALL event interactions now ---
-                onClick={() => handleDayBoxClick(eventsForThisDay, currentDayDate)}
-                className={`h-28 border-2 rounded-2xl p-2 transition-all flex flex-col justify-start items-end group overflow-hidden 
-                  ${isToday ? 'border-pink-300 bg-pink-50 shadow-sm' : 'border-gray-200 hover:border-pink-500 hover:shadow-md'}
-                  ${hasEvents ? 'cursor-pointer hover:bg-pink-50/30' : ''}`} // Soft pink hover if it has events!
-              >
-                <span className={`text-xl font-bold ${isToday ? 'text-pink-700' : 'text-gray-600 group-hover:text-pink-700'}`}>
-                  {date}
-                </span>
-                
-                <div className="w-full mt-1 flex flex-col gap-1 overflow-y-auto pointer-events-none">
-                  {/* Notice pointer-events-none: The whole day box captures the click now, not these elements! */}
-                  
-                  {!isCrowded && eventsForThisDay.map(evt => (
-                    <div key={evt.id} className="text-xs bg-pink-100 text-pink-800 font-bold px-2 py-1 rounded truncate w-full text-left border border-pink-200">
-                      {evt.title}
-                    </div>
-                  ))}
-
-                  {isCrowded && (
-                    <div className="flex flex-wrap gap-2 mt-1 justify-end w-full px-1">
-                      {eventsForThisDay.map(evt => (
-                        <div 
-                          key={evt.id} 
-                          className={`w-5 h-5 rounded-full border-2 transition-all shadow-sm ${getPriorityStyle(evt.priority)}`}
-                        />
-                      ))}
-                    </div>
-                  )}
+      {/* ========== WEEK VIEW ========== */}
+      {activeView === 'week' && (
+        <div className="px-4 pb-4 flex-grow overflow-y-auto">
+          <div className="flex min-h-0">
+            {/* Time labels column */}
+            <div className="w-16 flex-shrink-0">
+              <div className="h-[4.5rem]" />
+              {timeSlots.map(hour => (
+                <div key={hour} className="h-20 relative">
+                  <span className="absolute -top-2.5 right-3 text-[11px] text-slate-500 font-medium whitespace-nowrap">{formatHour(hour)}</span>
                 </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* --- STEP 1: APPLE REMINDERS STYLE LIST MODAL --- */}
-      {selectedDayEvents && (
-        <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center backdrop-blur-sm px-4">
-          <div className="bg-white rounded-3xl p-8 max-w-lg w-full shadow-2xl border-2 border-gray-800 transform transition-all">
-            
-            <div className="flex justify-between items-center mb-6 border-b-2 border-gray-100 pb-4">
-              <h3 className="text-3xl font-black text-gray-800">{selectedDayEvents.title}</h3>
-              <button onClick={() => setSelectedDayEvents(null)} className="text-gray-400 hover:text-pink-700 font-bold text-xl">✕</button>
+              ))}
             </div>
 
-            <div className="space-y-4 mb-6 max-h-[50vh] overflow-y-auto pr-2">
-              {/* Here we generate the beautiful list of events for the clicked day */}
-              {selectedDayEvents.events.map(evt => {
-                const style = getPriorityStyle(evt.priority);
+            {/* Day columns */}
+            <div className="flex-grow grid grid-cols-7 gap-px rounded-xl overflow-hidden">
+              {weekDays.map((day, dayIdx) => {
+                const isToday = isSameDay(day, actualToday);
+                const dayEvents = events.filter(evt => evt.startTime && isSameDay(new Date(evt.startTime), day));
+
                 return (
-                  <div 
-                    key={evt.id}
-                    onClick={() => handleEventClick(evt)} 
-                    className="flex items-center gap-4 p-4 bg-gray-50/50 hover:bg-pink-50 rounded-2xl border-2 border-gray-100 hover:border-pink-200 transition-colors cursor-pointer group"
+                  <div key={dayIdx} className="flex flex-col min-w-0">
+                    {/* Day header */}
+                    <div className={`text-center py-3 ${isToday ? 'bg-slate-800' : 'bg-slate-900/80'}`}>
+                      <p className={`text-[10px] font-bold tracking-widest ${isToday ? 'text-indigo-400' : 'text-slate-500'}`}>{dayLabels[dayIdx]}</p>
+                      <p className={`text-2xl font-bold mt-0.5 ${isToday ? 'text-white' : 'text-slate-300'}`}>{day.getDate()}</p>
+                      {isToday && <div className="w-1.5 h-1.5 rounded-full bg-indigo-400 mx-auto mt-1" />}
+                    </div>
+
+                    {/* Event area */}
+                    <div
+                      className={`relative cursor-pointer ${isToday ? 'bg-slate-800/60' : 'bg-slate-900/40'}`}
+                      style={{ height: `${timeSlots.length * 5}rem` }}
+                      onClick={() => handleDayBoxClick(dayEvents, day)}
+                    >
+                      {timeSlots.map((_, idx) => (
+                        <div key={idx} className="absolute left-0 right-0 border-t border-slate-700/30" style={{ top: `${idx * 5}rem` }} />
+                      ))}
+
+                      {dayEvents.map(evt => {
+                        const start = new Date(evt.startTime);
+                        const end = new Date(evt.endTime);
+                        const startH = start.getHours() + start.getMinutes() / 60;
+                        const endH = end.getHours() + end.getMinutes() / 60;
+                        const topRem = (startH - timeSlots[0]) * 5;
+                        const heightRem = Math.max((endH - startH) * 5, 2.5);
+                        if (topRem < 0) return null;
+
+                        const cardBg = evt.priority === 'HIGH'
+                          ? 'border-l-rose-400 bg-rose-500/15'
+                          : evt.priority === 'MEDIUM'
+                          ? 'border-l-amber-400 bg-amber-500/15'
+                          : 'border-l-sky-400 bg-sky-500/15';
+                        const dot = evt.priority === 'HIGH' ? 'bg-rose-400' : evt.priority === 'MEDIUM' ? 'bg-amber-400' : 'bg-sky-400';
+
+                        return (
+                          <div
+                            key={evt.id}
+                            onClick={e => { e.stopPropagation(); setSelectedEvent(evt); }}
+                            className={`absolute left-0.5 right-0.5 rounded-lg border-l-[3px] px-2.5 py-1.5 cursor-pointer hover:brightness-125 transition overflow-hidden z-10 backdrop-blur-sm ${cardBg}`}
+                            style={{ top: `${topRem}rem`, height: `${heightRem}rem` }}
+                          >
+                            <div className="flex items-center gap-1.5">
+                              <span className={`w-2 h-2 rounded-full flex-shrink-0 ${dot}`} />
+                              <span className="text-xs font-semibold text-white truncate">{evt.title}</span>
+                            </div>
+                            <p className="text-[10px] text-slate-400 mt-0.5 pl-3.5">
+                              {start.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true })}
+                            </p>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========== MONTH VIEW (Dashboard) ========== */}
+      {activeView === 'month' && (
+        <div className="px-6 pb-6 flex-grow">
+          <div className="grid grid-cols-7 mb-2">
+            {daysOfWeek.map((day, index) => (
+              <div key={index} className="text-center text-xs font-semibold tracking-widest text-slate-500 uppercase py-2">{day}</div>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-7 gap-px bg-slate-800/50 rounded-2xl overflow-hidden">
+            {blankDays.map((_, index) => (
+              <div key={`blank-${index}`} className="min-h-[6rem] bg-slate-900/60 p-2" />
+            ))}
+
+            {daysInMonth.map((date) => {
+              const eventsForThisDay = events.filter(event => {
+                if (!event.startTime) return false;
+                const eventDate = new Date(event.startTime);
+                return eventDate.getDate() === date &&
+                       eventDate.getMonth() === currentMonth &&
+                       eventDate.getFullYear() === currentYear;
+              });
+
+              const isToday = date === actualToday.getDate() &&
+                              currentMonth === actualToday.getMonth() &&
+                              currentYear === actualToday.getFullYear();
+
+              const isCrowded = eventsForThisDay.length > 2;
+              const hasEvents = eventsForThisDay.length > 0;
+              const currentDayDate = new Date(currentYear, currentMonth, date);
+
+              return (
+                <div
+                  key={date}
+                  onClick={() => handleDayBoxClick(eventsForThisDay, currentDayDate)}
+                  className={`min-h-[6rem] p-2 transition-all flex flex-col group overflow-hidden
+                    ${isToday ? 'bg-slate-800' : 'bg-slate-900/60 hover:bg-slate-800/50'}
+                    ${hasEvents ? 'cursor-pointer' : ''}`}
+                >
+                  <span className={`text-sm font-semibold mb-1 self-end w-7 h-7 flex items-center justify-center rounded-full transition-colors
+                    ${isToday
+                      ? 'bg-indigo-500 text-white'
+                      : 'text-slate-400 group-hover:text-white'}`}
                   >
-                    <div className={`w-8 h-8 rounded-full border-[3px] flex items-center justify-center shadow-sm ${style}`} />
-                    <div className="flex-grow">
-                      <p className="text-lg font-bold text-gray-800 group-hover:text-pink-700">{evt.title}</p>
-                      <p className="text-xs text-gray-400 font-medium">
+                    {date}
+                  </span>
+
+                  <div className="w-full flex flex-col gap-0.5 overflow-y-auto pointer-events-none flex-grow">
+                    {!isCrowded && eventsForThisDay.map(evt => {
+                      const dotColor = evt.priority === 'HIGH' ? 'bg-rose-400' : evt.priority === 'MEDIUM' ? 'bg-amber-400' : 'bg-sky-400';
+                      return (
+                        <div key={evt.id} className="flex items-center gap-1.5 text-[11px] font-medium text-slate-300 bg-slate-800 rounded-md px-1.5 py-0.5 truncate">
+                          <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${dotColor}`} />
+                          <span className="truncate">{evt.title}</span>
+                        </div>
+                      );
+                    })}
+
+                    {isCrowded && (
+                      <div className="flex flex-wrap gap-1 mt-0.5 px-0.5">
+                        {eventsForThisDay.map(evt => {
+                          const dotColor = evt.priority === 'HIGH' ? 'bg-rose-400' : evt.priority === 'MEDIUM' ? 'bg-amber-400' : 'bg-sky-400';
+                          return <div key={evt.id} className={`w-2 h-2 rounded-full ${dotColor}`} />;
+                        })}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* --- DAY EVENTS LIST MODAL --- */}
+      {selectedDayEvents && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center backdrop-blur-sm px-4" onClick={() => setSelectedDayEvents(null)}>
+          <div className="bg-slate-800 rounded-2xl max-w-md w-full shadow-2xl ring-1 ring-slate-700 overflow-hidden" onClick={e => e.stopPropagation()}>
+
+            <div className="bg-gradient-to-r from-indigo-600 to-purple-600 px-6 py-5 flex justify-between items-center">
+              <h3 className="text-xl font-bold text-white">{selectedDayEvents.title}</h3>
+              <button onClick={() => setSelectedDayEvents(null)} className="text-white/60 hover:text-white transition-colors">
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+              </button>
+            </div>
+
+            <div className="p-4 space-y-2 max-h-[50vh] overflow-y-auto">
+              {selectedDayEvents.events.map(evt => {
+                const dotColor = evt.priority === 'HIGH' ? 'bg-rose-400 ring-rose-900' : evt.priority === 'MEDIUM' ? 'bg-amber-400 ring-amber-900' : 'bg-sky-400 ring-sky-900';
+                return (
+                  <div
+                    key={evt.id}
+                    onClick={() => handleEventClick(evt)}
+                    className="flex items-center gap-4 p-4 rounded-xl hover:bg-slate-700/50 transition-colors cursor-pointer group border border-transparent hover:border-slate-600"
+                  >
+                    <div className={`w-3 h-3 rounded-full ring-4 flex-shrink-0 ${dotColor}`} />
+                    <div className="flex-grow min-w-0">
+                      <p className="text-sm font-semibold text-slate-200 group-hover:text-indigo-400 truncate">{evt.title}</p>
+                      <p className="text-xs text-slate-500 mt-0.5">
                         {new Date(evt.startTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                       </p>
                     </div>
-                    <span className="text-2xl text-gray-300 group-hover:text-pink-500">›</span>
+                    <svg className="w-4 h-4 text-slate-600 group-hover:text-indigo-400 flex-shrink-0" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
                   </div>
                 );
               })}
             </div>
 
-            <button onClick={() => setSelectedDayEvents(null)} className="w-full px-4 py-3 bg-gray-100 hover:bg-gray-200 text-gray-800 font-bold rounded-xl transition-colors border-2 border-gray-200 text-lg">
-              Close
-            </button>
+            <div className="p-4 pt-0">
+              <button onClick={() => setSelectedDayEvents(null)} className="w-full py-2.5 text-sm font-semibold text-slate-400 hover:text-white bg-slate-700 hover:bg-slate-600 rounded-xl transition-colors">
+                Close
+              </button>
+            </div>
           </div>
         </div>
       )}
 
-      {/* --- STEP 2: DETAIL / DELETE MODAL --- */}
+      {/* --- EVENT DETAIL / DELETE MODAL --- */}
       {selectedEvent && (
-        <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center backdrop-blur-sm px-4">
-          <div className="bg-white rounded-3xl p-8 max-w-md w-full shadow-2xl border-2 border-gray-800 transform transition-all">
-            
-            <div className="flex justify-between items-center mb-6 border-b-2 border-gray-100 pb-4">
-              <h3 className="text-2xl font-black text-gray-800">Event Details</h3>
-              <button onClick={() => setSelectedEvent(null)} className="text-gray-400 hover:text-pink-700 font-bold text-xl">✕</button>
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center backdrop-blur-sm px-4" onClick={() => setSelectedEvent(null)}>
+          <div className="bg-slate-800 rounded-2xl max-w-md w-full shadow-2xl ring-1 ring-slate-700 overflow-hidden" onClick={e => e.stopPropagation()}>
+
+            <div className="bg-gradient-to-r from-indigo-600 to-purple-600 px-6 py-5 flex justify-between items-center">
+              <h3 className="text-lg font-bold text-white">Event Details</h3>
+              <button onClick={() => setSelectedEvent(null)} className="text-white/60 hover:text-white transition-colors">
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+              </button>
             </div>
-            
-            <div className="space-y-4 mb-8">
+
+            <div className="p-6 space-y-5">
               <div>
-                <p className="text-sm font-bold text-gray-400 uppercase tracking-wider">Title</p>
-                <p className="text-lg font-bold text-gray-800">{selectedEvent.title}</p>
+                <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Title</p>
+                <p className="text-lg font-bold text-white">{selectedEvent.title}</p>
               </div>
               <div>
-                <p className="text-sm font-bold text-gray-400 uppercase tracking-wider">Description</p>
-                <p className="text-gray-700 bg-gray-50 p-3 rounded-xl border-2 border-gray-100">{selectedEvent.description || 'No description provided.'}</p>
+                <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Description</p>
+                <p className="text-sm text-slate-300 bg-slate-700/50 p-3 rounded-xl border border-slate-700 leading-relaxed">{selectedEvent.description || 'No description provided.'}</p>
               </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div className="bg-pink-50 p-3 rounded-xl border-2 border-pink-100">
-                  <p className="text-xs font-bold text-pink-600 uppercase tracking-wider mb-1">Start</p>
-                  <p className="text-sm font-bold text-gray-800">{new Date(selectedEvent.startTime).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}</p>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="bg-indigo-500/10 p-3 rounded-xl border border-indigo-500/20">
+                  <p className="text-[10px] font-bold text-indigo-400 uppercase tracking-wider mb-1">Start</p>
+                  <p className="text-sm font-semibold text-slate-200">{new Date(selectedEvent.startTime).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}</p>
                 </div>
-                <div className="bg-gray-50 p-3 rounded-xl border-2 border-gray-100">
-                  <p className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">End</p>
-                  <p className="text-sm font-bold text-gray-800">{new Date(selectedEvent.endTime).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}</p>
+                <div className="bg-slate-700/30 p-3 rounded-xl border border-slate-700">
+                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">End</p>
+                  <p className="text-sm font-semibold text-slate-200">{new Date(selectedEvent.endTime).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}</p>
                 </div>
               </div>
-              <div className="flex items-center gap-2 mt-2">
-                <span className="text-sm font-bold text-gray-400 uppercase tracking-wider">Priority:</span>
-                <span className={`px-3 py-1 text-xs font-bold rounded-full ${getPriorityStyle(selectedEvent.priority)}`}>
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Priority</span>
+                <span className={`px-2.5 py-0.5 text-[11px] font-bold rounded-full ${getPriorityStyle(selectedEvent.priority)}`}>
                   {selectedEvent.priority}
                 </span>
               </div>
             </div>
-            
-            <div className="pt-4 border-t-2 border-gray-100 mt-6">
-              <button onClick={executeDelete} className="w-full px-4 py-3 bg-red-100 hover:bg-red-600 hover:text-white text-red-700 font-bold rounded-xl transition-all border-2 border-red-200 hover:border-red-600 shadow-sm text-lg">
+
+            <div className="px-6 pb-6">
+              <button onClick={executeDelete} className="w-full py-3 bg-red-500/10 hover:bg-red-600 text-red-400 hover:text-white font-semibold rounded-xl transition-all text-sm border border-red-500/20 hover:border-red-600 hover:shadow-lg hover:shadow-red-900/30">
                 Delete Event
               </button>
             </div>

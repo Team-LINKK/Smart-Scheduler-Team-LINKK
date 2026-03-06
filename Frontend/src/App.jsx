@@ -71,32 +71,38 @@ function App() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-100 p-8 flex justify-center relative overflow-hidden">
-      <div className="w-full max-w-6xl bg-white rounded-3xl shadow-xl border-2 border-gray-800 overflow-hidden flex flex-col relative">
+    <div className="min-h-screen bg-slate-950 flex justify-center relative overflow-hidden">
+      <div className="w-full max-w-7xl bg-slate-900 overflow-hidden flex flex-col relative">
         
         {/* Navbar */}
-        <div className="flex justify-between items-center bg-[#fcfaf5] p-6 border-b-2 border-gray-800">
-          <h1 className="text-3xl font-bold text-gray-800 tracking-wide">Smart Calendar</h1>
-          <div className="flex items-center gap-4">
+        <div className="flex justify-between items-center bg-slate-900 px-6 py-4 border-b border-slate-800">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center shadow-lg shadow-indigo-500/20">
+              <svg className="w-5 h-5 text-white" fill="currentColor" viewBox="0 0 24 24"><path d="M19 4h-1V2h-2v2H8V2H6v2H5a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2V6a2 2 0 00-2-2zm0 16H5V10h14v10zm0-12H5V6h14v2z"/></svg>
+            </div>
+            <div>
+              <h1 className="text-lg font-bold text-white leading-tight">Plan</h1>
+              <p className="text-xs text-slate-400">{new Date().toLocaleDateString('default', { weekday: 'long', month: 'long', day: 'numeric' })}</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-3">
             <button
               onClick={() => setIsSidebarOpen(true)}
-              className="bg-pink-700 text-white font-bold px-6 py-2 rounded-xl hover:bg-pink-800 transition-colors shadow-sm flex items-center gap-2"
+              className="bg-indigo-600 text-white font-semibold px-4 py-2 rounded-xl hover:bg-indigo-500 transition-colors shadow-lg shadow-indigo-600/20 flex items-center gap-2 text-sm"
             >
-              <span className="text-xl">+</span> Add event
+              <span className="text-lg leading-none">+</span> Add event
             </button>
-            
-            <span className="font-bold text-pink-700 text-xl ml-4 flex items-center gap-2">
-              <div className="w-8 h-8 rounded-full border-2 border-pink-700 flex items-center justify-center">👤</div>
-              {/* CHANGED: We now ask for currentUser.name to display on the screen! */}
-              {currentUser?.name}
-            </span>
             
             <button
               onClick={handleLogout}
-              className="bg-gray-800 text-white font-bold px-6 py-2 rounded-xl hover:bg-black transition-colors text-sm"
+              className="text-slate-400 hover:text-white text-sm font-medium px-3 py-2 rounded-lg hover:bg-slate-800 transition-colors"
             >
               Sign Out
             </button>
+            
+            <div className="w-9 h-9 rounded-full bg-indigo-600 flex items-center justify-center text-white text-sm font-bold">
+              {currentUser?.name?.charAt(0)?.toUpperCase() || 'U'}
+            </div>
           </div>
         </div>
 
