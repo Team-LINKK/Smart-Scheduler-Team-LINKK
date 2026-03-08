@@ -32,8 +32,8 @@ public class UserController {
     @PostMapping("/register")
     public org.springframework.http.ResponseEntity<?> register(@RequestBody @NonNull Map<String, String> registrationData) {
         // Extract user data
-        String name = registrationData.get("name");
-        String email = registrationData.get("email");
+        String name = registrationData.get("name").trim();
+        String email = registrationData.get("email").trim().toLowerCase(); 
         String password = registrationData.get("password");
         
         // Check if user with this email already exists
@@ -59,7 +59,8 @@ public class UserController {
 
     @PostMapping("/login")
     public Map<String, Object> login(@RequestBody @NonNull Map<String, String> loginData) {
-        String email = loginData.get("email");
+        
+        String email = loginData.get("email").trim().toLowerCase(); 
         String password = loginData.get("password");
         
         // Find user by email
