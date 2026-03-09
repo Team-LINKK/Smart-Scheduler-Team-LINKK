@@ -1,5 +1,9 @@
 package com.teamlinkk.scheduler.engine;
 
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
 import org.springframework.lang.NonNull;
 import org.springframework.stereotype.Service;
 
@@ -27,11 +31,6 @@ public class MeetingManager {
 
     /**
      * Checks if the given user is available for the specified time slot.
-     * Delegates to the EventRepository to identify overlapping events.
-     *
-     * @param user     user whose availability is being checked
-     * @param timeSlot proposed time slot
-     * @return true if user is considered available, false otherwise
      */
     public boolean checkAvailability(@NonNull User user, @NonNull TimeSlot timeSlot) {
         boolean hasOverlap = eventRepository.existsOverlappingEvent(
@@ -43,33 +42,106 @@ public class MeetingManager {
     }
 
     /**
-     * Attempts to add an event. Checks organizer availability first.
-     * If the organizer has an overlapping event, throws ScheduleConflictException.
-     *
-     * @param event the event to schedule
-     * @return the saved event
-     * @throws com.teamlinkk.scheduler.exception.ScheduleConflictException if organizer has a conflicting event
+     * Step 1:
+     * Validate whether event can be saved directly, rejected, or needs confirmation to replace.
      */
-    @SuppressWarnings("null") // Tells VS Code: "Trust me, organizer and slot are not null"
+    @SuppressWarnings("null")
+    public Map<String, Object> validateEvent(@NonNull Event event) {
+        User organizer = userRepository.findById(event.getOrganizer().getId())
+                .orElseThrow(() -> new IllegalArgumentException("Organizer not found"));
+
+        event.setOrganizer(organizer);
+
+        TimeSlot slot = new TimeSlot(event.getStartTime(), event.getEndTime());
+
+        List<Event> conflictingEvents = eventRepository.findOverlappingEvents(
+                organizer.getId(),
+                slot.getStart(),
+                slot.getEnd()
+        );
+
+        Map<String, Object> response = new HashMap<>();
+
+        if (conflictingEvents.isEmpty()) {
+            response.put("action", "SAVE");
+            response.put("message", "No conflict. Event can be scheduled.");
+            return response;
+        }
+
+        Event conflictingEvent = conflictingEvents.get(0);
+
+        int comparison = comparePriority(event.getPriority(), conflictingEvent.getPriority());
+
+        if (comparison > 0) {
+            response.put("action", "CONFIRM_REPLACE");
+            response.put("message", "A lower-priority conflicting event exists. Confirm replacement.");
+            response.put("conflictingEventId", conflictingEvent.getId());
+            response.put("conflictingEventTitle", conflictingEvent.getTitle());
+            response.put("conflictingEventPriority", conflictingEvent.getPriority());
+            response.put("newEventPriority", event.getPriority());
+        } else {
+            response.put("action", "REJECT");
+            response.put("message", "Conflicting event exists with equal or higher priority.");
+            response.put("conflictingEventId", conflictingEvent.getId());
+            response.put("conflictingEventTitle", conflictingEvent.getTitle());
+            response.put("conflictingEventPriority", conflictingEvent.getPriority());
+            response.put("newEventPriority", event.getPriority());
+        }
+
+        return response;
+    }
+
+    /**
+     * Step 2:
+     * Save event directly when no conflict exists.
+     */
+    @SuppressWarnings("null")
     public Event addEvent(@NonNull Event event) {
         User organizer = userRepository.findById(event.getOrganizer().getId())
                 .orElseThrow(() -> new IllegalArgumentException("Organizer not found"));
 
         event.setOrganizer(organizer);
+        return eventRepository.save(event);
+    }
+
+    /**
+     * Step 3:
+     * After user confirms, remove lower-priority overlapping event(s) and save new event.
+     */
+    @SuppressWarnings("null")
+    public Event confirmAndReplace(@NonNull Event event) {
+        User organizer = userRepository.findById(event.getOrganizer().getId())
+                .orElseThrow(() -> new IllegalArgumentException("Organizer not found"));
+
+        event.setOrganizer(organizer);
+
         TimeSlot slot = new TimeSlot(event.getStartTime(), event.getEndTime());
-        if (!checkAvailability(organizer, slot)) {
-            throw new com.teamlinkk.scheduler.exception.ScheduleConflictException(
-                    "Organizer has a conflicting event in this time slot.");
+
+        List<Event> conflictingEvents = eventRepository.findOverlappingEvents(
+                organizer.getId(),
+                slot.getStart(),
+                slot.getEnd()
+        );
+
+        for (Event existingEvent : conflictingEvents) {
+            int comparison = comparePriority(event.getPriority(), existingEvent.getPriority());
+
+            if (comparison > 0) {
+                eventRepository.delete(existingEvent);
+            } else {
+                throw new com.teamlinkk.scheduler.exception.ScheduleConflictException(
+                        "Replacement failed because an existing event has equal or higher priority."
+                );
+            }
         }
+
         return eventRepository.save(event);
     }
 
     /**
      * Cancels a meeting by its ID.
-     * * @param id the ID of the meeting to cancel
-     * @throws IllegalArgumentException if the meeting is not found
      */
-    @SuppressWarnings("null") // Tells VS Code: "Trust me, event is not null"
+    @SuppressWarnings("null")
     public void cancelMeeting(long id) {
         Event event = eventRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Meeting with ID " + id + " not found"));
@@ -78,12 +150,6 @@ public class MeetingManager {
 
     /**
      * Generates a smart suggestion when a new event conflicts with an existing event.
-     * The suggestion is based on relative priority.
-     *
-     * @param existingEvent the already scheduled event
-     * @param newRequest    the new incoming event request
-     * @return suggestion string:
-     * "Accept & Reschedule", "Reject", or "Accept & Cancel"
      */
     public String generateSmartSuggestion(@NonNull Event existingEvent, @NonNull Event newRequest) {
         Priority existingPriority = existingEvent.getPriority();
@@ -93,17 +159,30 @@ public class MeetingManager {
             return "Option 2: Reject";
         }
 
-        int comparison = newPriority.ordinal() - existingPriority.ordinal();
+        int comparison = comparePriority(newPriority, existingPriority);
 
         if (comparison > 0) {
-            // New request has higher priority
             return "Option 3: Accept & Cancel";
         } else if (comparison < 0) {
-            // Existing event has higher priority
             return "Option 2: Reject";
         } else {
-            // Same priority: prefer rescheduling
             return "Option 1: Accept & Reschedule";
         }
+    }
+
+    private int comparePriority(Priority p1, Priority p2) {
+        if (p1 == null && p2 == null) return 0;
+        if (p1 == null) return -1;
+        if (p2 == null) return 1;
+
+        return Integer.compare(getPriorityValue(p1), getPriorityValue(p2));
+    }
+
+    private int getPriorityValue(Priority priority) {
+        return switch (priority) {
+            case LOW -> 1;
+            case MEDIUM -> 2;
+            case HIGH -> 3;
+        };
     }
 }

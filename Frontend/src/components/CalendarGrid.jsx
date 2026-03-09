@@ -125,28 +125,28 @@ function CalendarGrid({ events, viewMode, setViewMode, onEventDeleted }) {
   };
 
   return (
-    <div className="flex flex-col flex-grow relative bg-slate-900 text-white">
+    <div className="flex flex-col flex-grow relative bg-slate-950 text-white">
 
       {/* HEADER */}
-      <div className="px-6 pt-4 pb-3 flex justify-between items-center">
-        <div className="flex items-center gap-3">
-          <button onClick={handlePrev} className="w-8 h-8 rounded-lg flex items-center justify-center bg-slate-800 hover:bg-slate-700 border border-slate-700 transition-all text-slate-400 hover:text-white">
+      <div className="px-6 pt-5 pb-4 flex justify-between items-center">
+        <div className="flex items-center gap-2">
+          <button onClick={handlePrev} className="w-9 h-9 rounded-xl flex items-center justify-center bg-slate-800/80 hover:bg-slate-700 border border-slate-700/50 transition-all text-slate-400 hover:text-white hover:scale-105 active:scale-95">
             <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
           </button>
-          <h2 className="text-lg font-bold text-white select-none px-2">{headerText}</h2>
-          <button onClick={handleNext} className="w-8 h-8 rounded-lg flex items-center justify-center bg-slate-800 hover:bg-slate-700 border border-slate-700 transition-all text-slate-400 hover:text-white">
+          <h2 className="text-lg font-bold text-white select-none px-3 tracking-tight">{headerText}</h2>
+          <button onClick={handleNext} className="w-9 h-9 rounded-xl flex items-center justify-center bg-slate-800/80 hover:bg-slate-700 border border-slate-700/50 transition-all text-slate-400 hover:text-white hover:scale-105 active:scale-95">
             <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
           </button>
         </div>
-        <div className="flex bg-slate-800 rounded-xl p-1 gap-1">
+        <div className="flex bg-slate-800/60 rounded-xl p-1 gap-1 border border-slate-700/40">
           <button
             onClick={() => setActiveView('month')}
             className={`px-5 py-1.5 rounded-lg text-sm font-semibold transition-all ${activeView === 'month' ? 'bg-indigo-500 text-white shadow-lg shadow-indigo-500/25' : 'text-slate-400 hover:text-white'}`}
-          >Dashboard</button>
+          >Monthly View</button>
           <button
             onClick={() => setActiveView('week')}
             className={`px-5 py-1.5 rounded-lg text-sm font-semibold transition-all ${activeView === 'week' ? 'bg-indigo-500 text-white shadow-lg shadow-indigo-500/25' : 'text-slate-400 hover:text-white'}`}
-          >Week View</button>
+          >Weekly View</button>
         </div>
       </div>
 
@@ -159,13 +159,13 @@ function CalendarGrid({ events, viewMode, setViewMode, onEventDeleted }) {
               <div className="h-[4.5rem]" />
               {timeSlots.map(hour => (
                 <div key={hour} className="h-20 relative">
-                  <span className="absolute -top-2.5 right-3 text-[11px] text-slate-500 font-medium whitespace-nowrap">{formatHour(hour)}</span>
+                  <span className="absolute -top-2.5 right-3 text-[11px] text-slate-600 font-medium whitespace-nowrap">{formatHour(hour)}</span>
                 </div>
               ))}
             </div>
 
             {/* Day columns */}
-            <div className="flex-grow grid grid-cols-7 gap-px rounded-xl overflow-hidden">
+            <div className="flex-grow grid grid-cols-7 border border-slate-700/30 rounded-2xl overflow-hidden bg-slate-900">
               {weekDays.map((day, dayIdx) => {
                 const isToday = isSameDay(day, actualToday);
                 const dayEvents = events.filter(evt => evt.startTime && isSameDay(new Date(evt.startTime), day));
@@ -173,15 +173,15 @@ function CalendarGrid({ events, viewMode, setViewMode, onEventDeleted }) {
                 return (
                   <div key={dayIdx} className="flex flex-col min-w-0">
                     {/* Day header */}
-                    <div className={`text-center py-3 ${isToday ? 'bg-slate-800' : 'bg-slate-900/80'}`}>
+                    <div className={`text-center py-3 border-b transition-colors ${isToday ? 'bg-indigo-500/[0.07] border-indigo-500/20' : 'bg-slate-900/80 border-slate-700/20'}`}>
                       <p className={`text-[10px] font-bold tracking-widest ${isToday ? 'text-indigo-400' : 'text-slate-500'}`}>{dayLabels[dayIdx]}</p>
-                      <p className={`text-2xl font-bold mt-0.5 ${isToday ? 'text-white' : 'text-slate-300'}`}>{day.getDate()}</p>
-                      {isToday && <div className="w-1.5 h-1.5 rounded-full bg-indigo-400 mx-auto mt-1" />}
+                      <p className={`text-2xl font-bold mt-0.5 ${isToday ? 'text-white' : 'text-slate-400'}`}>{day.getDate()}</p>
+                      {isToday && <div className="w-1.5 h-1.5 rounded-full bg-indigo-400 mx-auto mt-1 shadow-sm shadow-indigo-400/50" />}
                     </div>
 
                     {/* Event area */}
                     <div
-                      className={`relative cursor-pointer ${isToday ? 'bg-slate-800/60' : 'bg-slate-900/40'}`}
+                      className={`relative cursor-pointer ${isToday ? 'bg-indigo-500/[0.04]' : 'bg-slate-900/40'}`}
                       style={{ height: `${timeSlots.length * 5}rem` }}
                       onClick={() => handleDayBoxClick(dayEvents, day)}
                     >
@@ -231,18 +231,20 @@ function CalendarGrid({ events, viewMode, setViewMode, onEventDeleted }) {
         </div>
       )}
 
-      {/* ========== MONTH VIEW (Dashboard) ========== */}
+      {/* ========== MONTHLY VIEW ========== */}
       {activeView === 'month' && (
         <div className="px-6 pb-6 flex-grow">
-          <div className="grid grid-cols-7 mb-2">
+          {/* Day-of-week headers */}
+          <div className="grid grid-cols-7 mb-3">
             {daysOfWeek.map((day, index) => (
-              <div key={index} className="text-center text-xs font-semibold tracking-widest text-slate-500 uppercase py-2">{day}</div>
+              <div key={index} className="text-center text-[11px] font-bold tracking-widest text-slate-500 uppercase py-2">{day}</div>
             ))}
           </div>
 
-          <div className="grid grid-cols-7 gap-px bg-slate-800/50 rounded-2xl overflow-hidden">
+          {/* Calendar grid */}
+          <div className="grid grid-cols-7 border border-slate-700/40 rounded-2xl overflow-hidden bg-slate-900">
             {blankDays.map((_, index) => (
-              <div key={`blank-${index}`} className="min-h-[6rem] bg-slate-900/60 p-2" />
+              <div key={`blank-${index}`} className="min-h-[6.5rem] bg-slate-900/80 border-b border-r border-slate-700/20 p-2.5" />
             ))}
 
             {daysInMonth.map((date) => {
@@ -266,23 +268,26 @@ function CalendarGrid({ events, viewMode, setViewMode, onEventDeleted }) {
                 <div
                   key={date}
                   onClick={() => handleDayBoxClick(eventsForThisDay, currentDayDate)}
-                  className={`min-h-[6rem] p-2 transition-all flex flex-col group overflow-hidden
-                    ${isToday ? 'bg-slate-800' : 'bg-slate-900/60 hover:bg-slate-800/50'}
+                  className={`min-h-[6.5rem] p-2.5 transition-all duration-200 flex flex-col group overflow-hidden border-b border-r border-slate-700/20
+                    ${isToday
+                      ? 'bg-indigo-500/[0.07] ring-1 ring-inset ring-indigo-500/20'
+                      : 'bg-slate-900/80 hover:bg-slate-800/60'}
                     ${hasEvents ? 'cursor-pointer' : ''}`}
                 >
-                  <span className={`text-sm font-semibold mb-1 self-end w-7 h-7 flex items-center justify-center rounded-full transition-colors
+                  <span className={`text-sm font-semibold mb-1.5 self-end w-7 h-7 flex items-center justify-center rounded-full transition-all
                     ${isToday
-                      ? 'bg-indigo-500 text-white'
-                      : 'text-slate-400 group-hover:text-white'}`}
+                      ? 'bg-indigo-500 text-white shadow-md shadow-indigo-500/30'
+                      : 'text-slate-500 group-hover:text-slate-200 group-hover:bg-slate-700/50'}`}
                   >
                     {date}
                   </span>
 
-                  <div className="w-full flex flex-col gap-0.5 overflow-y-auto pointer-events-none flex-grow">
+                  <div className="w-full flex flex-col gap-1 overflow-y-auto pointer-events-none flex-grow">
                     {!isCrowded && eventsForThisDay.map(evt => {
                       const dotColor = evt.priority === 'HIGH' ? 'bg-rose-400' : evt.priority === 'MEDIUM' ? 'bg-amber-400' : 'bg-sky-400';
+                      const pillBg = evt.priority === 'HIGH' ? 'bg-rose-500/10 border-rose-500/20' : evt.priority === 'MEDIUM' ? 'bg-amber-500/10 border-amber-500/20' : 'bg-sky-500/10 border-sky-500/20';
                       return (
-                        <div key={evt.id} className="flex items-center gap-1.5 text-[11px] font-medium text-slate-300 bg-slate-800 rounded-md px-1.5 py-0.5 truncate">
+                        <div key={evt.id} className={`flex items-center gap-1.5 text-[11px] font-medium text-slate-200 rounded-lg px-2 py-1 truncate border ${pillBg}`}>
                           <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${dotColor}`} />
                           <span className="truncate">{evt.title}</span>
                         </div>
@@ -290,10 +295,10 @@ function CalendarGrid({ events, viewMode, setViewMode, onEventDeleted }) {
                     })}
 
                     {isCrowded && (
-                      <div className="flex flex-wrap gap-1 mt-0.5 px-0.5">
+                      <div className="flex flex-wrap gap-1.5 mt-0.5 px-0.5">
                         {eventsForThisDay.map(evt => {
                           const dotColor = evt.priority === 'HIGH' ? 'bg-rose-400' : evt.priority === 'MEDIUM' ? 'bg-amber-400' : 'bg-sky-400';
-                          return <div key={evt.id} className={`w-2 h-2 rounded-full ${dotColor}`} />;
+                          return <div key={evt.id} className={`w-2 h-2 rounded-full ${dotColor} ring-2 ring-slate-900`} />;
                         })}
                       </div>
                     )}

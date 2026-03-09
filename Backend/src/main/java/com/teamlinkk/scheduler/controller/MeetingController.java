@@ -56,24 +56,73 @@ public class MeetingController {
         return ResponseEntity.ok(result);
     }
 
+    /**
+     * First step:
+     * Validate the event.
+     * - SAVE if no conflict
+     * - CONFIRM_REPLACE if lower-priority event should be replaced after user confirms
+     * - REJECT if existing event has equal/higher priority
+     */
     @PostMapping("/schedule")
     public ResponseEntity<?> schedule(@RequestBody Event event) {
         try {
-            // Check if the organizer exists before proceeding
-            if (!userRepository.existsById(event.getOrganizer().getId())) {
+            if (event.getOrganizer() == null || !userRepository.existsById(event.getOrganizer().getId())) {
                 return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
                         "message", "Error: Organizer not found."
                 ));
             }
 
-            Event savedEvent = meetingManager.addEvent(event);
+            Map<String, Object> validation = meetingManager.validateEvent(event);
+            String action = (String) validation.get("action");
+
+            if ("SAVE".equals(action)) {
+                Event savedEvent = meetingManager.addEvent(event);
+                return ResponseEntity.ok(Map.of(
+                        "message", "Success",
+                        "action", "SAVED",
+                        "event", savedEvent
+                ));
+            }
+
+            if ("CONFIRM_REPLACE".equals(action)) {
+                return ResponseEntity.status(HttpStatus.CONFLICT).body(validation);
+            }
+
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(validation);
+
+        } catch (ScheduleConflictException e) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
+                    "message", "Conflict",
+                    "action", "REJECT",
+                    "error", e.getMessage()
+            ));
+        }
+    }
+
+    /**
+     * Second step:
+     * Frontend calls this only after user confirms replacement.
+     */
+    @PostMapping("/schedule/confirm-replace")
+    public ResponseEntity<?> confirmReplace(@RequestBody Event event) {
+        try {
+            if (event.getOrganizer() == null || !userRepository.existsById(event.getOrganizer().getId())) {
+                return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
+                        "message", "Error: Organizer not found."
+                ));
+            }
+
+            Event savedEvent = meetingManager.confirmAndReplace(event);
+
             return ResponseEntity.ok(Map.of(
                     "message", "Success",
+                    "action", "REPLACED",
                     "event", savedEvent
             ));
         } catch (ScheduleConflictException e) {
             return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
                     "message", "Conflict",
+                    "action", "REJECT",
                     "error", e.getMessage()
             ));
         }
@@ -109,11 +158,9 @@ public class MeetingController {
 
     /**
      * Endpoint to retrieve all scheduled meetings.
-     * This uses the eventRepository that was previously 'unused'.
      */
     @GetMapping("/all")
     public List<Event> getAllMeetings() {
         return eventRepository.findAll();
     }
 }
-
