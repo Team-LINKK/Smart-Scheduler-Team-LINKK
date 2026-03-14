@@ -46,65 +46,88 @@ function Login({ onLogin, onSwitchToRegister }) {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-100">
-      <form
-        onSubmit={handleLogin}
-        className="bg-[#fcfaf5] p-10 rounded-3xl shadow-lg border-2 border-gray-800 w-96 flex flex-col items-center"
-      >
-        <div className="w-24 h-24 rounded-full border-4 border-pink-700 flex items-center justify-center mb-8 overflow-hidden bg-white">
-          <svg
-            className="w-16 h-16 text-pink-700 mt-4"
-            fill="currentColor"
-            viewBox="0 0 20 20"
-          >
-            <path
-              fillRule="evenodd"
-              d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z"
-              clipRule="evenodd"
-            />
+    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-indigo-100 via-purple-50 to-pink-100">
+      <div className="flex w-[820px] min-h-[520px] rounded-3xl overflow-hidden shadow-2xl">
+        {/* Left panel */}
+        <div className="hidden md:flex w-1/2 bg-gradient-to-br from-indigo-600 to-purple-700 flex-col items-center justify-center p-10 text-white relative">
+          <div className="absolute inset-0 opacity-10">
+            <div className="absolute top-8 left-8 w-32 h-32 border-2 border-white rounded-full" />
+            <div className="absolute bottom-12 right-6 w-24 h-24 border-2 border-white rounded-full" />
+            <div className="absolute top-1/2 left-1/3 w-16 h-16 border-2 border-white rounded-full" />
+          </div>
+          <svg className="w-20 h-20 mb-6 drop-shadow-lg" fill="currentColor" viewBox="0 0 24 24">
+            <path d="M19 4h-1V2h-2v2H8V2H6v2H5a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2V6a2 2 0 00-2-2zm0 16H5V10h14v10zm0-12H5V6h14v2z" />
           </svg>
+          <h2 className="text-3xl font-extrabold tracking-tight mb-3">Smart Calendar</h2>
+          <p className="text-indigo-200 text-center text-sm leading-relaxed">
+            Organise your schedule, manage meetings, and stay on top of your agenda — all in one place.
+          </p>
         </div>
-        <div className="w-full mb-6">
+
+        {/* Right panel – form */}
+        <form
+          onSubmit={handleLogin}
+          className="w-full md:w-1/2 bg-white flex flex-col justify-center px-10 py-12"
+        >
+          <h1 className="text-2xl font-extrabold text-gray-800 mb-1">Welcome back</h1>
+          <p className="text-gray-400 text-sm mb-8">Sign in to continue to your calendar</p>
+
+          <label className="text-xs font-semibold text-gray-500 mb-1 tracking-wide">EMAIL</label>
           <input
             type="email"
-            placeholder="EMAIL"
+            placeholder="you@example.com"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             required
-            className="w-full border-2 border-gray-600 rounded-xl px-4 py-3 text-gray-700 font-bold tracking-wider focus:outline-none focus:border-pink-700 placeholder-gray-500 bg-transparent"
+            className="w-full border border-gray-300 rounded-lg px-4 py-3 mb-5 text-gray-700 focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent placeholder-gray-300 transition"
           />
-        </div>
-        <div className="w-full mb-8">
+
+          <label className="text-xs font-semibold text-gray-500 mb-1 tracking-wide">PASSWORD</label>
           <input
             type="password"
-            placeholder="PASSWORD"
+            placeholder="••••••••"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             required
-            className="w-full border-2 border-gray-600 rounded-xl px-4 py-3 text-gray-700 font-bold tracking-wider focus:outline-none focus:border-pink-700 placeholder-gray-500 bg-transparent"
+            className="w-full border border-gray-300 rounded-lg px-4 py-3 mb-6 text-gray-700 focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent placeholder-gray-300 transition"
           />
-        </div>
-        {error && (
-          <div className="w-full mb-6 p-3 bg-red-100 border-2 border-red-400 rounded-lg text-red-700 text-sm font-bold text-center">
-            {error}
-          </div>
-        )}
-        <button
-          type="submit"
-          disabled={isLoading}
-          className="w-full bg-gray-800 text-white font-bold py-3 rounded-xl hover:bg-black transition-colors shadow-md disabled:bg-gray-500 disabled:cursor-not-allowed mb-4"
-        >
-          {isLoading ? 'LOGGING IN...' : 'LOGIN'}
-        </button>
-        
-        <button
-          type="button"
-          onClick={onSwitchToRegister}
-          className="text-pink-700 font-bold hover:text-pink-800 transition-colors"
-        >
-          Don't have an account? Register
-        </button>
-      </form>
+
+          {error && (
+            <div className="w-full mb-5 px-4 py-3 bg-red-50 border-l-4 border-red-500 rounded-r-lg text-red-600 text-sm font-medium">
+              {error}
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={isLoading}
+            className="w-full bg-indigo-600 text-white font-bold py-3 rounded-lg hover:bg-indigo-700 active:scale-[0.98] transition-all shadow-md disabled:bg-indigo-300 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+          >
+            {isLoading ? (
+              <>
+                <svg className="animate-spin h-5 w-5 text-white" viewBox="0 0 24 24">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
+                </svg>
+                Signing in…
+              </>
+            ) : (
+              'Sign In'
+            )}
+          </button>
+
+          <p className="text-center text-sm text-gray-400 mt-6">
+            Don&apos;t have an account?{' '}
+            <button
+              type="button"
+              onClick={onSwitchToRegister}
+              className="text-indigo-600 font-semibold hover:text-indigo-800 transition-colors"
+            >
+              Register
+            </button>
+          </p>
+        </form>
+      </div>
     </div>
   );
 }
