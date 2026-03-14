@@ -68,6 +68,9 @@ public abstract class Event {
     @Column(nullable = false)
     private Priority priority;
 
+    @jakarta.persistence.Transient
+    private java.util.List<String> guestEmails;
+
     protected Event() {
     }
 
@@ -162,5 +165,13 @@ public abstract class Event {
      * Cancel the event (business rules implemented by subclasses).
      */
     public abstract void cancel();
+
+    public java.util.List<String> getGuestEmails() {
+        return guestEmails;
+    }
+
+    public void setGuestEmails(java.util.List<String> guestEmails) {
+        this.guestEmails = guestEmails;
+    }
 }
 
