@@ -30,11 +30,18 @@ public class UserController {
     }
 
     @PostMapping("/register")
-    public User register(@RequestBody @NonNull Map<String, String> registrationData) {
+    public org.springframework.http.ResponseEntity<?> register(@RequestBody @NonNull Map<String, String> registrationData) {
         // Extract user data
-        String name = registrationData.get("name");
-        String email = registrationData.get("email");
+        String name = registrationData.get("name").trim();
+        String email = registrationData.get("email").trim().toLowerCase(); 
         String password = registrationData.get("password");
+        
+        // Check if user with this email already exists
+        if (userRepository.findByEmail(email).isPresent()) {
+            return org.springframework.http.ResponseEntity
+                    .badRequest()
+                    .body(Map.of("message", "An account with this email already exists"));
+        }
         
         // Create and save user
         User user = new User();
@@ -47,12 +54,13 @@ public class UserController {
         Authentication authentication = new Authentication(savedUser, hashedPassword);
         authenticationRepository.save(authentication);
         
-        return savedUser;
+        return org.springframework.http.ResponseEntity.ok(savedUser);
     }
 
     @PostMapping("/login")
     public Map<String, Object> login(@RequestBody @NonNull Map<String, String> loginData) {
-        String email = loginData.get("email");
+        
+        String email = loginData.get("email").trim().toLowerCase(); 
         String password = loginData.get("password");
         
         // Find user by email

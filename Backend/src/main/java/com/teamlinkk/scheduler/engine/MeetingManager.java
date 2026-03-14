@@ -6,27 +6,35 @@ import java.util.Map;
 
 import org.springframework.lang.NonNull;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
+import com.teamlinkk.scheduler.dao.EventParticipantRepository; 
 import com.teamlinkk.scheduler.dao.EventRepository;
 import com.teamlinkk.scheduler.dao.UserRepository;
+import com.teamlinkk.scheduler.enums.MeetingState; 
 import com.teamlinkk.scheduler.enums.Priority;
 import com.teamlinkk.scheduler.models.Event;
+import com.teamlinkk.scheduler.models.EventParticipant; 
 import com.teamlinkk.scheduler.models.TimeSlot;
 import com.teamlinkk.scheduler.models.User;
+import com.teamlinkk.scheduler.exception.ScheduleConflictException;
 
 /**
  * Core scheduling engine.
- * Encapsulates business logic related to availability and smart conflict handling.
+ * Encapsulates business logic related to availability, smart conflict handling,
+ * and multi-user meeting invitations.
  */
 @Service
 public class MeetingManager {
 
     private final EventRepository eventRepository;
     private final UserRepository userRepository;
+    private final EventParticipantRepository participantRepository;
 
-    public MeetingManager(EventRepository eventRepository, UserRepository userRepository) {
+    public MeetingManager(EventRepository eventRepository, UserRepository userRepository, EventParticipantRepository participantRepository) {
         this.eventRepository = eventRepository;
         this.userRepository = userRepository;
+        this.participantRepository = participantRepository;
     }
 
     /**
@@ -95,19 +103,30 @@ public class MeetingManager {
      * Step 2:
      * Save event directly when no conflict exists.
      */
+    @Transactional // Enforces Database Atomicity: Rolls back the entire transaction if any save operation fails
     @SuppressWarnings("null")
     public Event addEvent(@NonNull Event event) {
         User organizer = userRepository.findById(event.getOrganizer().getId())
                 .orElseThrow(() -> new IllegalArgumentException("Organizer not found"));
 
         event.setOrganizer(organizer);
-        return eventRepository.save(event);
+        
+        // Enforce State Machine logic: All new requests must begin as PENDING
+        event.setStatus(MeetingState.PENDING);
+
+        Event savedEvent = eventRepository.save(event);
+        
+        // Process transient guest list and persist relational mappings
+        processGuestInvitations(savedEvent);
+        
+        return savedEvent;
     }
 
     /**
      * Step 3:
      * After user confirms, remove lower-priority overlapping event(s) and save new event.
      */
+    @Transactional // Enforces Database Atomicity
     @SuppressWarnings("null")
     public Event confirmAndReplace(@NonNull Event event) {
         User organizer = userRepository.findById(event.getOrganizer().getId())
@@ -129,13 +148,46 @@ public class MeetingManager {
             if (comparison > 0) {
                 eventRepository.delete(existingEvent);
             } else {
-                throw new com.teamlinkk.scheduler.exception.ScheduleConflictException(
+                throw new ScheduleConflictException(
                         "Replacement failed because an existing event has equal or higher priority."
                 );
             }
         }
 
-        return eventRepository.save(event);
+        // Enforce State Machine logic
+        event.setStatus(MeetingState.PENDING);
+
+        Event savedEvent = eventRepository.save(event);
+        
+        // Process transient guest list and persist relational mappings
+        processGuestInvitations(savedEvent);
+        
+        return savedEvent;
+    }
+
+    /**
+     * Helper Method: Iterates through the transient guest email list provided by the client payload 
+     * and generates the corresponding EventParticipant database records.
+     */
+    private void processGuestInvitations(Event savedEvent) {
+        if (savedEvent.getGuestEmails() != null && !savedEvent.getGuestEmails().isEmpty()) {
+            for (String email : savedEvent.getGuestEmails()) {
+                // Look up the target user via normalized email
+                User guest = userRepository.findByEmail(email.trim().toLowerCase())
+                        .orElseThrow(() -> new IllegalArgumentException("Guest user not found: " + email));
+
+                // Initialize the participant state link
+                EventParticipant invitation = new EventParticipant(
+                        guest,
+                        Priority.MEDIUM, // Default user priority
+                        savedEvent.getPriority(), // Inherit event priority
+                        MeetingState.PENDING // Target user must explicitly confirm
+                );
+                
+                invitation.setEvent(savedEvent);
+                participantRepository.save(invitation); 
+            }
+        }
     }
 
     /**

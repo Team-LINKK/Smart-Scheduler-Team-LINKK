@@ -9,8 +9,26 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved })
   const [toTime, setToTime] = useState('');
   const [eventPriority, setEventPriority] = useState('No priority');
 
+  // --- NEW: THE GUEST MEMORY ---
+  const [meetingType, setMeetingType] = useState('PERSONAL'); 
+  const [guestEmail, setGuestEmail] = useState('');
+  const [guests, setGuests] = useState([]);
+
   const [conflictError, setConflictError] = useState(null);
   const [confirmReplace, setConfirmReplace] = useState(null);
+
+  // --- NEW: HELPER FUNCTIONS FOR GUESTS ---
+  const handleAddGuest = (e) => {
+    e.preventDefault();
+    if (guestEmail && !guests.includes(guestEmail)) {
+      setGuests([...guests, guestEmail]);
+      setGuestEmail('');
+    }
+  };
+
+  const handleRemoveGuest = (emailToRemove) => {
+    setGuests(guests.filter(email => email !== emailToRemove));
+  };
 
   const resetForm = () => {
     setIsSidebarOpen(false);
@@ -23,6 +41,10 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved })
     setEventPriority('No priority');
     setConflictError(null);
     setConfirmReplace(null);
+    // Reset guest data
+    setMeetingType('PERSONAL');
+    setGuestEmail('');
+    setGuests([]);
   };
 
   const handleConfirmReplace = async () => {
@@ -67,15 +89,17 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved })
     if (eventPriority === "High priority") mappedPriority = "HIGH";
     if (eventPriority === "Mid priority") mappedPriority = "MEDIUM";
 
+    // --- UPGRADED: THE DYNAMIC PAYLOAD ---
     const newMeeting = {
-      eventType: "GROUP",
+      eventType: meetingType, // Now dynamic!
       title: eventTitle,
       description: eventDescription,
       startTime: `${fromDate}T${fromTime}:00`,
       endTime: `${toDate}T${toTime}:00`,
       priority: mappedPriority,
-      status: "CONFIRMED",
-      organizer: { id: currentUser.id }
+      status: "CONFIRMED", 
+      organizer: { id: currentUser.id },
+      guestEmails: guests // Sending the guest array to Java!
     };
 
     try {
@@ -176,6 +200,45 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved })
             </select>
           </div>
 
+          {/* --- NEW: SHAPE-SHIFTING UI FOR GUESTS --- */}
+          <div>
+            <label className="block text-xs font-semibold text-slate-400 mb-1.5 uppercase tracking-wide">Meeting Type</label>
+            <select value={meetingType} onChange={(e) => setMeetingType(e.target.value)} className="w-full border border-slate-600 rounded-lg px-4 py-2.5 text-white bg-slate-700/50 focus:ring-2 focus:ring-indigo-500 focus:border-transparent focus:outline-none cursor-pointer [color-scheme:dark]">
+              <option value="PERSONAL">Personal Time Block</option>
+              <option value="ONE_ON_ONE">1-on-1 Meeting</option>
+              <option value="GROUP">Group Meeting</option>
+            </select>
+          </div>
+
+          {meetingType !== 'PERSONAL' && (
+            <div className="bg-slate-700/30 p-4 rounded-xl border border-slate-600">
+              <label className="block text-xs font-semibold text-slate-400 mb-2 uppercase tracking-wide">Invite Guests (by Email)</label>
+              <div className="flex gap-2 mb-3">
+                <input 
+                  type="email" 
+                  value={guestEmail} 
+                  onChange={(e) => setGuestEmail(e.target.value)} 
+                  onKeyDown={(e) => { if (e.key === 'Enter') { handleAddGuest(e); } }}
+                  placeholder="friend@uom.lk" 
+                  className="flex-grow border border-slate-600 rounded-lg px-3 py-2 text-white bg-slate-800 focus:ring-2 focus:ring-indigo-500 focus:border-transparent focus:outline-none text-sm placeholder-slate-500 transition" 
+                />
+                <button type="button" onClick={handleAddGuest} className="bg-slate-600 text-white font-bold px-4 py-2 rounded-lg hover:bg-slate-500 transition-colors text-sm shadow-sm">
+                  Add
+                </button>
+              </div>
+
+              {/* Display the chips for added guests */}
+              <div className="flex flex-wrap gap-2">
+                {guests.map((email, index) => (
+                  <span key={index} className="bg-indigo-500/20 text-indigo-300 text-xs font-semibold px-2.5 py-1 rounded-full flex items-center gap-1.5 border border-indigo-500/30">
+                    {email}
+                    <button type="button" onClick={() => handleRemoveGuest(email)} className="hover:text-red-400 font-black transition-colors">✕</button>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div className="mt-4 pt-4 border-t border-slate-700">
             <button type="submit" className="w-full bg-indigo-600 text-white font-bold py-3 rounded-xl hover:bg-indigo-500 transition-colors shadow-lg shadow-indigo-600/20 text-sm">
               + Save Event
@@ -184,6 +247,7 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved })
         </div>
       </form>
 
+      {/* --- REMAINDER OF YOUR BEAUTIFUL MODALS (UNCHANGED) --- */}
       {confirmReplace && (
         <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center backdrop-blur-sm px-4">
           <div className="bg-slate-800 rounded-2xl p-8 max-w-md w-full shadow-2xl ring-1 ring-indigo-500/30 animate-[fadeIn_0.2s_ease-out]">
@@ -243,11 +307,8 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved })
       {conflictError && (
         <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center backdrop-blur-sm px-4">
           <div className="bg-gradient-to-b from-slate-800 to-slate-900 rounded-3xl max-w-sm w-full shadow-2xl shadow-red-500/10 ring-1 ring-white/10 overflow-hidden">
-            {/* Red accent strip */}
             <div className="h-1.5 w-full bg-gradient-to-r from-red-500 via-orange-500 to-amber-500"></div>
-
             <div className="p-7">
-              {/* Icon + close */}
               <div className="flex justify-between items-start mb-5">
                 <div className="w-12 h-12 rounded-2xl bg-red-500/15 flex items-center justify-center ring-1 ring-red-500/25">
                   <svg className="w-6 h-6 text-red-400" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
@@ -258,22 +319,14 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved })
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
                 </button>
               </div>
-
-              {/* Title */}
               <h3 className="text-lg font-bold text-white mb-2">Scheduling Conflict</h3>
               <p className="text-slate-400 text-sm mb-5">This event couldn't be scheduled due to a conflict.</p>
-
-              {/* Error message card */}
               <div className="relative bg-white/5 rounded-2xl p-4 mb-6 border border-white/5">
                 <div className="absolute -top-2.5 left-4 px-2 py-0.5 bg-slate-800 rounded-md">
                   <span className="text-[10px] font-bold uppercase tracking-widest text-red-400">Details</span>
                 </div>
-                <p className="text-slate-200 text-sm leading-relaxed mt-1">
-                  {conflictError}
-                </p>
+                <p className="text-slate-200 text-sm leading-relaxed mt-1">{conflictError}</p>
               </div>
-
-              {/* Button */}
               <button
                 type="button"
                 onClick={() => setConflictError(null)}
