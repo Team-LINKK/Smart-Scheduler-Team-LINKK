@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from 'react';
+import DatePicker from 'react-datepicker';
+import 'react-datepicker/dist/react-datepicker.css';
 
 function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, requestedUser, onRequestHandled }) {
   const [eventTitle, setEventTitle] = useState('');
@@ -16,6 +18,19 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
 
   const [conflictError, setConflictError] = useState(null);
   const [confirmReplace, setConfirmReplace] = useState(null);
+
+  const formatDateToInput = (dateValue) => {
+    const year = dateValue.getFullYear();
+    const month = String(dateValue.getMonth() + 1).padStart(2, '0');
+    const day = String(dateValue.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  };
+
+  const parseInputDate = (value) => {
+    if (!value) return null;
+    const parsed = new Date(`${value}T00:00:00`);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+  };
 
   useEffect(() => {
     if (!requestedUser) return;
@@ -192,17 +207,39 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
             <input required type="text" value={eventDescription} onChange={(e) => setEventDescription(e.target.value)} placeholder="e.g., Discuss about the cam module" className="w-full border border-slate-600 rounded-lg px-4 py-2.5 text-white bg-slate-700/50 focus:ring-2 focus:ring-indigo-500 focus:border-transparent focus:outline-none placeholder-slate-500 transition" />
           </div>
 
-          <div className="flex gap-4">
-            <div className="flex-1">
-              <label className="block text-xs font-semibold text-slate-400 mb-1.5 uppercase tracking-wide">From</label>
-              <input required type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} className="w-full border border-slate-600 rounded-lg px-2 py-2.5 text-white bg-slate-700/50 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-transparent focus:outline-none mb-2 [color-scheme:dark]" />
-              <input required type="time" value={fromTime} onChange={(e) => setFromTime(e.target.value)} className="w-full border border-slate-600 rounded-lg px-2 py-2.5 text-white bg-slate-700/50 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-transparent focus:outline-none [color-scheme:dark]" />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="rounded-xl border border-slate-700 bg-slate-700/25 p-3">
+              <label className="block text-xs font-semibold text-indigo-300 mb-2 uppercase tracking-wide">From</label>
+              <DatePicker
+                selected={parseInputDate(fromDate)}
+                onChange={(dateValue) => setFromDate(dateValue ? formatDateToInput(dateValue) : '')}
+                dateFormat="yyyy-MM-dd"
+                placeholderText="YYYY-MM-DD"
+                className="date-input w-full border border-slate-600 rounded-lg px-3 py-2.5 text-white bg-slate-800/80 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-transparent focus:outline-none transition mb-2"
+                calendarClassName="app-date-picker-popover"
+                popperClassName="app-date-picker-popper"
+                popperPlacement="bottom-start"
+                showPopperArrow={false}
+                required
+              />
+              <input required type="time" value={fromTime} onChange={(e) => setFromTime(e.target.value)} className="time-input w-full border border-slate-600 rounded-lg px-3 py-2.5 text-white bg-slate-800/80 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-transparent focus:outline-none transition [color-scheme:dark]" />
             </div>
 
-            <div className="flex-1">
-              <label className="block text-xs font-semibold text-slate-400 mb-1.5 uppercase tracking-wide">To</label>
-              <input required type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} className="w-full border border-slate-600 rounded-lg px-2 py-2.5 text-white bg-slate-700/50 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-transparent focus:outline-none mb-2 [color-scheme:dark]" />
-              <input required type="time" value={toTime} onChange={(e) => setToTime(e.target.value)} className="w-full border border-slate-600 rounded-lg px-2 py-2.5 text-white bg-slate-700/50 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-transparent focus:outline-none [color-scheme:dark]" />
+            <div className="rounded-xl border border-slate-700 bg-slate-700/25 p-3">
+              <label className="block text-xs font-semibold text-indigo-300 mb-2 uppercase tracking-wide">To</label>
+              <DatePicker
+                selected={parseInputDate(toDate)}
+                onChange={(dateValue) => setToDate(dateValue ? formatDateToInput(dateValue) : '')}
+                dateFormat="yyyy-MM-dd"
+                placeholderText="YYYY-MM-DD"
+                className="date-input w-full border border-slate-600 rounded-lg px-3 py-2.5 text-white bg-slate-800/80 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-transparent focus:outline-none transition mb-2"
+                calendarClassName="app-date-picker-popover"
+                popperClassName="app-date-picker-popper"
+                popperPlacement="bottom-start"
+                showPopperArrow={false}
+                required
+              />
+              <input required type="time" value={toTime} onChange={(e) => setToTime(e.target.value)} className="time-input w-full border border-slate-600 rounded-lg px-3 py-2.5 text-white bg-slate-800/80 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-transparent focus:outline-none transition [color-scheme:dark]" />
             </div>
           </div>
 

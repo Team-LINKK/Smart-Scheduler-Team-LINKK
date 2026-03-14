@@ -204,7 +204,7 @@ function App() {
               <svg className="w-5 h-5 text-white" fill="currentColor" viewBox="0 0 24 24"><path d="M19 4h-1V2h-2v2H8V2H6v2H5a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2V6a2 2 0 00-2-2zm0 16H5V10h14v10zm0-12H5V6h14v2z"/></svg>
             </div>
             <div>
-              <h1 className="text-lg font-bold text-white leading-tight">Plan</h1>
+              <h1 className="text-lg font-bold text-white leading-tight">Smart Scheduler</h1>
               <p className="text-xs text-slate-400">{new Date().toLocaleDateString('default', { weekday: 'long', month: 'long', day: 'numeric' })}</p>
             </div>
           </div>

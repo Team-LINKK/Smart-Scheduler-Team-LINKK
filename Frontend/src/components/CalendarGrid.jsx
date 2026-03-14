@@ -133,7 +133,7 @@ function CalendarGrid({ events, viewMode, setViewMode, onEventDeleted }) {
           <button onClick={handlePrev} className="w-9 h-9 rounded-xl flex items-center justify-center bg-slate-800/80 hover:bg-slate-700 border border-slate-700/50 transition-all text-slate-400 hover:text-white hover:scale-105 active:scale-95">
             <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
           </button>
-          <h2 className="text-lg font-bold text-white select-none px-3 tracking-tight">{headerText}</h2>
+          <h2 className="text-lg font-bold text-white select-none px-3 mx-3 min-w-[230px] text-center tracking-tight">{headerText}</h2>
           <button onClick={handleNext} className="w-9 h-9 rounded-xl flex items-center justify-center bg-slate-800/80 hover:bg-slate-700 border border-slate-700/50 transition-all text-slate-400 hover:text-white hover:scale-105 active:scale-95">
             <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
           </button>
@@ -233,7 +233,7 @@ function CalendarGrid({ events, viewMode, setViewMode, onEventDeleted }) {
 
       {/* ========== MONTHLY VIEW ========== */}
       {activeView === 'month' && (
-        <div className="px-6 pb-6 flex-grow">
+        <div key={`${currentYear}-${currentMonth}`} className="month-change-space px-6 pb-6 pt-2 flex-grow">
           {/* Day-of-week headers */}
           <div className="grid grid-cols-7 mb-3">
             {daysOfWeek.map((day, index) => (
