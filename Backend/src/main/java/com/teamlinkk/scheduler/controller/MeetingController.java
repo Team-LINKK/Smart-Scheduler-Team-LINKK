@@ -3,14 +3,17 @@ package com.teamlinkk.scheduler.controller;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import com.teamlinkk.scheduler.dao.EventParticipantRepository;
 import com.teamlinkk.scheduler.dao.EventRepository;
 import com.teamlinkk.scheduler.dao.UserRepository;
 import com.teamlinkk.scheduler.engine.MeetingManager;
+import com.teamlinkk.scheduler.enums.MeetingState;
 import com.teamlinkk.scheduler.exception.ScheduleConflictException;
 import com.teamlinkk.scheduler.models.Event;
 import com.teamlinkk.scheduler.models.TimeSlot;
@@ -27,11 +30,16 @@ public class MeetingController {
     private final MeetingManager meetingManager;
     private final EventRepository eventRepository;
     private final UserRepository userRepository;
+    private final EventParticipantRepository eventParticipantRepository;
 
-    public MeetingController(MeetingManager meetingManager, EventRepository eventRepository, UserRepository userRepository) {
+    public MeetingController(MeetingManager meetingManager,
+                             EventRepository eventRepository,
+                             UserRepository userRepository,
+                             EventParticipantRepository eventParticipantRepository) {
         this.meetingManager = meetingManager;
         this.eventRepository = eventRepository;
         this.userRepository = userRepository;
+        this.eventParticipantRepository = eventParticipantRepository;
     }
 
     /**
@@ -96,6 +104,11 @@ public class MeetingController {
                     "action", "REJECT",
                     "error", e.getMessage()
             ));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of(
+                    "message", e.getMessage(),
+                    "action", "REJECT"
+            ));
         }
     }
 
@@ -124,6 +137,11 @@ public class MeetingController {
                     "message", "Conflict",
                     "action", "REJECT",
                     "error", e.getMessage()
+            ));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of(
+                    "message", e.getMessage(),
+                    "action", "REJECT"
             ));
         }
     }
@@ -162,5 +180,23 @@ public class MeetingController {
     @GetMapping("/all")
     public List<Event> getAllMeetings() {
         return eventRepository.findAll();
+    }
+
+    @GetMapping("/requests/{userId}")
+    public ResponseEntity<?> getPendingMeetingRequests(@PathVariable Long userId) {
+        if (!userRepository.existsById(userId)) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
+                    "message", "User not found"
+            ));
+        }
+
+        List<Event> requestedEvents = eventParticipantRepository
+                .findByUserIdAndResponseState(userId, MeetingState.PENDING)
+                .stream()
+                .map(participant -> participant.getEvent())
+                .filter(event -> event != null)
+                .collect(Collectors.toList());
+
+        return ResponseEntity.ok(requestedEvents);
     }
 }

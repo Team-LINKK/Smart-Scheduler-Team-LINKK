@@ -9,4 +9,5 @@ import java.util.List;
 @Repository
 public interface EventParticipantRepository extends JpaRepository<EventParticipant, Long> {
     List<EventParticipant> findByUserIdAndResponseState(Long userId, MeetingState state);
+    List<EventParticipant> findByUserId(Long userId);
 }

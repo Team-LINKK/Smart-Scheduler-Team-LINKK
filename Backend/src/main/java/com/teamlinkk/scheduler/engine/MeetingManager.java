@@ -171,10 +171,15 @@ public class MeetingManager {
      */
     private void processGuestInvitations(Event savedEvent) {
         if (savedEvent.getGuestEmails() != null && !savedEvent.getGuestEmails().isEmpty()) {
-            for (String email : savedEvent.getGuestEmails()) {
+            for (String guestIdentifier : savedEvent.getGuestEmails()) {
+                String normalizedIdentifier = guestIdentifier == null ? "" : guestIdentifier.trim();
+                if (normalizedIdentifier.isEmpty()) {
+                    throw new IllegalArgumentException("Non-existing user \"\"");
+                }
+
                 // Look up the target user via normalized email
-                User guest = userRepository.findByEmail(email.trim().toLowerCase())
-                        .orElseThrow(() -> new IllegalArgumentException("Guest user not found: " + email));
+                User guest = userRepository.findByEmail(normalizedIdentifier.toLowerCase())
+                        .orElseThrow(() -> new IllegalArgumentException("Non-existing user \"" + normalizedIdentifier + "\""));
 
                 // Initialize the participant state link
                 EventParticipant invitation = new EventParticipant(

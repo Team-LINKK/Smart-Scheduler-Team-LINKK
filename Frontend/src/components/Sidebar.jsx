@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 
-function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved }) {
+function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, requestedUser, onRequestHandled }) {
   const [eventTitle, setEventTitle] = useState('');
   const [eventDescription, setEventDescription] = useState('');
   const [fromDate, setFromDate] = useState('');
@@ -16,6 +16,20 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved })
 
   const [conflictError, setConflictError] = useState(null);
   const [confirmReplace, setConfirmReplace] = useState(null);
+
+  useEffect(() => {
+    if (!requestedUser) return;
+
+    setMeetingType('ONE_ON_ONE');
+    setGuests([requestedUser.email]);
+    setEventTitle(`Appointment request with ${requestedUser.name}`);
+    setEventDescription('Appointment request');
+  }, [requestedUser]);
+
+  const handleCloseSidebar = () => {
+    setIsSidebarOpen(false);
+    if (onRequestHandled) onRequestHandled();
+  };
 
   // --- NEW: HELPER FUNCTIONS FOR GUESTS ---
   const handleAddGuest = (e) => {
@@ -45,6 +59,7 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved })
     setMeetingType('PERSONAL');
     setGuestEmail('');
     setGuests([]);
+    if (onRequestHandled) onRequestHandled();
   };
 
   const handleConfirmReplace = async () => {
@@ -149,7 +164,7 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved })
       {isSidebarOpen && (
         <div
           className="absolute inset-0 bg-black/50 z-10 transition-opacity backdrop-blur-sm"
-          onClick={() => setIsSidebarOpen(false)}
+          onClick={handleCloseSidebar}
         ></div>
       )}
 
@@ -161,7 +176,7 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved })
       >
         <div className="p-6 border-b border-slate-700 flex justify-between items-center">
           <h3 className="text-xl font-bold text-white">Add event</h3>
-          <button type="button" onClick={() => setIsSidebarOpen(false)} className="text-slate-400 hover:text-white transition-colors">
+          <button type="button" onClick={handleCloseSidebar} className="text-slate-400 hover:text-white transition-colors">
             <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
           </button>
         </div>
@@ -213,6 +228,13 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved })
           {meetingType !== 'PERSONAL' && (
             <div className="bg-slate-700/30 p-4 rounded-xl border border-slate-600">
               <label className="block text-xs font-semibold text-slate-400 mb-2 uppercase tracking-wide">Invite Guests (by Email)</label>
+
+              {requestedUser && (
+                <p className="text-xs text-indigo-300 mb-3">
+                  Request target: <span className="font-semibold">{requestedUser.name}</span> ({requestedUser.email})
+                </p>
+              )}
+
               <div className="flex gap-2 mb-3">
                 <input 
                   type="email" 
