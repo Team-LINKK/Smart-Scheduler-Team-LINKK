@@ -25,6 +25,7 @@ import com.teamlinkk.scheduler.models.User;
  */
 @RestController
 @RequestMapping("/meetings")
+@CrossOrigin(origins = "http://localhost:5173") 
 public class MeetingController {
 
     private final MeetingManager meetingManager;
@@ -182,6 +183,7 @@ public class MeetingController {
         return eventRepository.findAll();
     }
 
+    // THIS IS THE FLAWLESS ENDPOINT YOUR TEAM BUILT
     @GetMapping("/requests/{userId}")
     public ResponseEntity<?> getPendingMeetingRequests(@PathVariable Long userId) {
         if (!userRepository.existsById(userId)) {
