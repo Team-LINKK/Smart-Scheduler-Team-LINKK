@@ -1,0 +1,39 @@
+package com.teamlinkk.scheduler.dao;
+
+import com.teamlinkk.scheduler.models.Event;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.stereotype.Repository;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+/**
+ * Spring Data JPA repository for Event entities.
+ * Encapsulates queries related to event retrieval and conflict checks.
+ */
+@Repository
+public interface EventRepository extends JpaRepository<Event, Long> {
+
+    /**
+     * Checks if the specified organizer has any event that overlaps the given time range.
+     */
+    @Query("SELECT CASE WHEN COUNT(e) > 0 THEN true ELSE false END " +
+           "FROM Event e " +
+           "WHERE e.organizer.id = :organizerId " +
+           "AND NOT (e.endTime <= :start OR e.startTime >= :end)")
+    boolean existsOverlappingEvent(@Param("organizerId") long organizerId,
+                                   @Param("start") LocalDateTime start,
+                                   @Param("end") LocalDateTime end);
+
+    /**
+     * Returns all overlapping events for the organizer in the given time range.
+     */
+    @Query("SELECT e FROM Event e " +
+           "WHERE e.organizer.id = :organizerId " +
+           "AND NOT (e.endTime <= :start OR e.startTime >= :end)")
+    List<Event> findOverlappingEvents(@Param("organizerId") long organizerId,
+                                      @Param("start") LocalDateTime start,
+                                      @Param("end") LocalDateTime end);
+}
