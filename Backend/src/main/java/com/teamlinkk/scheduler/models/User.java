@@ -20,7 +20,8 @@ import java.util.List;
  * Demonstrates encapsulation through private fields and public getters/setters.
  * Also demonstrates composition: a User "has many" Events.
  */
-@JsonIgnoreProperties({"events"})
+
+@JsonIgnoreProperties({"events", "hibernateLazyInitializer", "handler"})
 @Entity
 @Table(name = "users")
 public class User {
@@ -124,4 +125,3 @@ public class User {
         }
     }
 }
-

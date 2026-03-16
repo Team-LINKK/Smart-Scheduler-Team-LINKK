@@ -37,6 +37,8 @@ import jakarta.persistence.Table;
         @JsonSubTypes.Type(value = OneOnOneMeeting.class, name = "ONE_ON_ONE"),
         @JsonSubTypes.Type(value = GroupMeeting.class, name = "GROUP")
 })
+
+@JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
 public abstract class Event {
 
     @Id
@@ -174,4 +176,3 @@ public abstract class Event {
         this.guestEmails = guestEmails;
     }
 }
-
