@@ -114,8 +114,12 @@ public class MeetingManager {
         // Enforce State Machine logic: All new requests must begin as PENDING
         event.setStatus(MeetingState.PENDING);
 
+        List<String> rescuedEmails = event.getGuestEmails();
+
         Event savedEvent = eventRepository.save(event);
         
+        savedEvent.setGuestEmails(rescuedEmails);
+
         // Process transient guest list and persist relational mappings
         processGuestInvitations(savedEvent);
         
@@ -157,8 +161,14 @@ public class MeetingManager {
         // Enforce State Machine logic
         event.setStatus(MeetingState.PENDING);
 
+        // --- THE FIX: Rescue the transient data before JPA deletes it! ---
+        List<String> rescuedEmails = event.getGuestEmails();
+
         Event savedEvent = eventRepository.save(event);
         
+        // Put the rescued emails back into the saved object
+        savedEvent.setGuestEmails(rescuedEmails);
+
         // Process transient guest list and persist relational mappings
         processGuestInvitations(savedEvent);
         
