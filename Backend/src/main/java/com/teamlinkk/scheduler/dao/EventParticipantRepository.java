@@ -5,9 +5,13 @@ import com.teamlinkk.scheduler.enums.MeetingState;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 import java.util.List;
+import java.util.Optional; 
 
 @Repository
 public interface EventParticipantRepository extends JpaRepository<EventParticipant, Long> {
     List<EventParticipant> findByUserIdAndResponseState(Long userId, MeetingState state);
     List<EventParticipant> findByUserId(Long userId);
+    
+    
+    Optional<EventParticipant> findByUserIdAndEventId(Long userId, Long eventId);
 }

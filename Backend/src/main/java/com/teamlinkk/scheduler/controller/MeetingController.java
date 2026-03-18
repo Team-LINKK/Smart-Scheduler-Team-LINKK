@@ -201,4 +201,45 @@ public class MeetingController {
 
         return ResponseEntity.ok(requestedEvents);
     }
+
+    /**
+     * Endpoint for guests to Accept or Reject pending meeting invitations.
+     * Expects a URL like: POST /meetings/requests/2/respond/5?action=CONFIRMED
+     */
+    @PostMapping("/requests/{userId}/respond/{eventId}")
+    public ResponseEntity<?> respondToInvitation(
+            @PathVariable Long userId,
+            @PathVariable Long eventId,
+            @RequestParam String action) {
+        
+        try {
+            meetingManager.respondToInvitation(userId, eventId, action);
+            return ResponseEntity.ok(Map.of(
+                    "message", "Successfully updated invitation status to " + action
+            ));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
+                    "error", e.getMessage()
+            ));
+        }
+    }
+
+    
+    @GetMapping("/confirmed/{userId}")
+    public ResponseEntity<?> getConfirmedGuestMeetings(@PathVariable Long userId) {
+        if (!userRepository.existsById(userId)) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
+                    "message", "User not found"
+            ));
+        }
+
+        List<Event> confirmedEvents = eventParticipantRepository
+                .findByUserIdAndResponseState(userId, MeetingState.CONFIRMED)
+                .stream()
+                .map(participant -> participant.getEvent())
+                .filter(event -> event != null)
+                .collect(Collectors.toList());
+
+        return ResponseEntity.ok(confirmedEvents);
+    }
 }

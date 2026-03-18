@@ -19,6 +19,18 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
   const [conflictError, setConflictError] = useState(null);
   const [confirmReplace, setConfirmReplace] = useState(null);
 
+  const parseApiResponse = async (response) => {
+    const contentType = response.headers.get('content-type') || '';
+
+    if (contentType.includes('application/json')) {
+      const data = await response.json();
+      return { data, message: data?.error || data?.message || null };
+    }
+
+    const text = await response.text();
+    return { data: null, message: text || null };
+  };
+
   const formatDateToInput = (dateValue) => {
     const year = dateValue.getFullYear();
     const month = String(dateValue.getMonth() + 1).padStart(2, '0');
@@ -90,13 +102,13 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
         body: JSON.stringify(confirmReplace)
       });
 
-      const replaceData = await replaceResponse.json();
+      const { data: replaceData, message } = await parseApiResponse(replaceResponse);
 
-      if (replaceData.action === "REPLACED") {
+      if (replaceResponse.ok && replaceData?.action === "REPLACED") {
         resetForm();
         if (onEventSaved) onEventSaved();
       } else {
-        setConflictError(replaceData.error || "Replacement failed.");
+        setConflictError(message || "Replacement failed.");
       }
     } catch (error) {
       console.error("Fetch error:", error);
@@ -141,15 +153,15 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
         body: JSON.stringify(newMeeting)
       });
 
-      const data = await response.json();
+      const { data, message } = await parseApiResponse(response);
 
-      if (data.action === "SAVED") {
+      if (response.ok && data?.action === "SAVED") {
         resetForm();
         if (onEventSaved) onEventSaved();
         return;
       }
 
-      if (data.action === "CONFIRM_REPLACE") {
+      if (data?.action === "CONFIRM_REPLACE") {
         setConfirmReplace({
           ...newMeeting,
           _conflictTitle: data.conflictingEventTitle,
@@ -159,7 +171,7 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
         return;
       }
 
-      if (data.action === "REJECT") {
+      if (data?.action === "REJECT") {
         setConflictError(
           data.message ||
           `Cannot schedule this event because "${data.conflictingEventTitle}" has equal or higher priority.`
@@ -167,7 +179,7 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
         return;
       }
 
-      setConflictError(data.error || data.message || "Something went wrong.");
+      setConflictError(message || `Request failed (${response.status})`);
     } catch (error) {
       console.error("Fetch error:", error);
       setConflictError("Could not connect. Is Spring Boot running?");
