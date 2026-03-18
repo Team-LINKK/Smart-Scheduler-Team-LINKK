@@ -61,6 +61,12 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
   // --- NEW: HELPER FUNCTIONS FOR GUESTS ---
   const handleAddGuest = (e) => {
     e.preventDefault();
+    
+    // Silently block adding if the limit is reached (no more alert!)
+    if (meetingType === 'ONE_ON_ONE' && guests.length >= 1) {
+      return; 
+    }
+
     if (guestEmail && !guests.includes(guestEmail)) {
       setGuests([...guests, guestEmail]);
       setGuestEmail('');
@@ -186,6 +192,17 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
     }
   };
 
+  // --- NEW: Handle switching meeting types ---
+  const handleMeetingTypeChange = (e) => {
+    const newType = e.target.value;
+    setMeetingType(newType);
+
+    // If they switch to 1-on-1, trim the guest list down to just the first person
+    if (newType === 'ONE_ON_ONE' && guests.length > 1) {
+      setGuests([guests[0]]);
+    }
+  };
+
   return (
     <>
       {isSidebarOpen && (
@@ -267,10 +284,14 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
           {/* --- NEW: SHAPE-SHIFTING UI FOR GUESTS --- */}
           <div>
             <label className="block text-xs font-semibold text-slate-400 mb-1.5 uppercase tracking-wide">Meeting Type</label>
-            <select value={meetingType} onChange={(e) => setMeetingType(e.target.value)} className="w-full border border-slate-600 rounded-lg px-4 py-2.5 text-white bg-slate-700/50 focus:ring-2 focus:ring-indigo-500 focus:border-transparent focus:outline-none cursor-pointer [color-scheme:dark]">
-              <option value="PERSONAL">Personal Time Block</option>
-              <option value="ONE_ON_ONE">1-on-1 Meeting</option>
-              <option value="GROUP">Group Meeting</option>
+            <select 
+              value={meetingType} 
+              onChange={handleMeetingTypeChange} 
+              className="w-full border border-slate-600 rounded-lg px-4 py-2.5 text-white bg-slate-700/50 focus:ring-2 focus:ring-indigo-500 focus:border-transparent focus:outline-none cursor-pointer [color-scheme:dark]"
+            >
+              <option value="PERSONAL" className="bg-slate-800 text-white">Personal Time Block</option>
+              <option value="ONE_ON_ONE" className="bg-slate-800 text-white">1-on-1 Meeting</option>
+              <option value="GROUP" className="bg-slate-800 text-white">Group Meeting</option>
             </select>
           </div>
 
@@ -290,10 +311,16 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
                   value={guestEmail} 
                   onChange={(e) => setGuestEmail(e.target.value)} 
                   onKeyDown={(e) => { if (e.key === 'Enter') { handleAddGuest(e); } }}
-                  placeholder="friend@uom.lk" 
-                  className="flex-grow border border-slate-600 rounded-lg px-3 py-2 text-white bg-slate-800 focus:ring-2 focus:ring-indigo-500 focus:border-transparent focus:outline-none text-sm placeholder-slate-500 transition" 
+                  placeholder={meetingType === 'ONE_ON_ONE' && guests.length >= 1 ? "1-on-1 limit reached" : "friend@uom.lk"} 
+                  disabled={meetingType === 'ONE_ON_ONE' && guests.length >= 1}
+                  className="flex-grow border border-slate-600 rounded-lg px-3 py-2 text-white bg-slate-800 focus:ring-2 focus:ring-indigo-500 focus:border-transparent focus:outline-none text-sm placeholder-slate-500 transition disabled:opacity-50 disabled:cursor-not-allowed" 
                 />
-                <button type="button" onClick={handleAddGuest} className="bg-slate-600 text-white font-bold px-4 py-2 rounded-lg hover:bg-slate-500 transition-colors text-sm shadow-sm">
+                <button 
+                  type="button" 
+                  onClick={handleAddGuest} 
+                  disabled={meetingType === 'ONE_ON_ONE' && guests.length >= 1}
+                  className="bg-slate-600 text-white font-bold px-4 py-2 rounded-lg hover:bg-slate-500 transition-colors text-sm shadow-sm disabled:opacity-50 disabled:cursor-not-allowed hover:disabled:bg-slate-600"
+                >
                   Add
                 </button>
               </div>
