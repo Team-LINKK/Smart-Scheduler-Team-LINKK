@@ -16,6 +16,11 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
   const [guestEmail, setGuestEmail] = useState('');
   const [guests, setGuests] = useState([]);
 
+  // --- NEW: MANDATORY GUESTS STATE ---
+  const [isPrioritizationEnabled, setIsPrioritizationEnabled] = useState(false);
+  const [mandatoryGuestEmail, setMandatoryGuestEmail] = useState('');
+  const [mandatoryGuests, setMandatoryGuests] = useState([]);
+
   const [conflictError, setConflictError] = useState(null);
   const [confirmReplace, setConfirmReplace] = useState(null);
 
@@ -61,13 +66,10 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
   // --- NEW: HELPER FUNCTIONS FOR GUESTS ---
   const handleAddGuest = (e) => {
     e.preventDefault();
+    if (meetingType === 'ONE_ON_ONE' && guests.length >= 1) return;
     
-    // Silently block adding if the limit is reached (no more alert!)
-    if (meetingType === 'ONE_ON_ONE' && guests.length >= 1) {
-      return; 
-    }
-
-    if (guestEmail && !guests.includes(guestEmail)) {
+    // Check: Only add if not in normal guests AND not in mandatory guests
+    if (guestEmail && !guests.includes(guestEmail) && !mandatoryGuests.includes(guestEmail)) {
       setGuests([...guests, guestEmail]);
       setGuestEmail('');
     }
@@ -77,21 +79,30 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
     setGuests(guests.filter(email => email !== emailToRemove));
   };
 
+  // --- NEW: HELPER FUNCTIONS FOR MANDATORY GUESTS ---
+  const handleAddMandatoryGuest = (e) => {
+    e.preventDefault();
+    
+    // Check: Only add if not in mandatory guests AND not in normal guests
+    if (mandatoryGuestEmail && !mandatoryGuests.includes(mandatoryGuestEmail) && !guests.includes(mandatoryGuestEmail)) {
+      setMandatoryGuests([...mandatoryGuests, mandatoryGuestEmail]);
+      setMandatoryGuestEmail('');
+    }
+  };
+
+  const handleRemoveMandatoryGuest = (emailToRemove) => {
+    setMandatoryGuests(mandatoryGuests.filter(email => email !== emailToRemove));
+  };
+
   const resetForm = () => {
-    setIsSidebarOpen(false);
-    setEventTitle('');
-    setEventDescription('');
-    setFromDate('');
-    setFromTime('');
-    setToDate('');
-    setToTime('');
-    setEventPriority('No priority');
-    setConflictError(null);
-    setConfirmReplace(null);
-    // Reset guest data
+    // ... your existing resets ...
     setMeetingType('PERSONAL');
     setGuestEmail('');
     setGuests([]);
+    // Add these 3 lines:
+    setIsPrioritizationEnabled(false);
+    setMandatoryGuestEmail('');
+    setMandatoryGuests([]);
     if (onRequestHandled) onRequestHandled();
   };
 
@@ -139,7 +150,7 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
 
     // --- UPGRADED: THE DYNAMIC PAYLOAD ---
     const newMeeting = {
-      eventType: meetingType, // Now dynamic!
+      eventType: meetingType,
       title: eventTitle,
       description: eventDescription,
       startTime: `${fromDate}T${fromTime}:00`,
@@ -147,7 +158,10 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
       priority: mappedPriority,
       status: "CONFIRMED", 
       organizer: { id: currentUser.id },
-      guestEmails: guests // Sending the guest array to Java!
+      guestEmails: guests,
+      // Add whatever field your backend expects here! For example:
+      mandatoryGuestEmails: isPrioritizationEnabled ? mandatoryGuests : [],
+      isPrioritized: isPrioritizationEnabled 
     };
 
     try {
@@ -197,9 +211,14 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
     const newType = e.target.value;
     setMeetingType(newType);
 
-    // If they switch to 1-on-1, trim the guest list down to just the first person
     if (newType === 'ONE_ON_ONE' && guests.length > 1) {
       setGuests([guests[0]]);
+    }
+    
+    // Add this to clear prioritization if they switch to 1-on-1 or Personal
+    if (newType !== 'GROUP') {
+      setIsPrioritizationEnabled(false);
+      setMandatoryGuests([]);
     }
   };
 
@@ -295,6 +314,59 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
             </select>
           </div>
 
+          
+
+          {/* --- NEW: GROUP PRIORITIZATION (MOVED TO THE TOP) --- */}
+          {meetingType === 'GROUP' && (
+            <div className="bg-slate-700/30 p-4 rounded-xl border border-slate-600">
+              <label className="flex items-center gap-3 cursor-pointer">
+                <input 
+                  type="checkbox" 
+                  checked={isPrioritizationEnabled}
+                  onChange={(e) => setIsPrioritizationEnabled(e.target.checked)}
+                  className="w-4 h-4 text-indigo-600 rounded border-slate-500 bg-slate-800 focus:ring-indigo-500 cursor-pointer"
+                />
+                <span className="text-sm font-semibold text-slate-300">Group meeting member prioritization</span>
+              </label>
+
+              {isPrioritizationEnabled && (
+                <div className="mt-4 pt-4 border-t border-slate-600/60 animate-[fadeIn_0.2s_ease-out]">
+                  <label className="block text-xs font-semibold text-amber-400 mb-2 uppercase tracking-wide">
+                    Invite Mandatory Guests (by Email)
+                  </label>
+                  
+                  <div className="flex gap-2 mb-3">
+                    <input 
+                      type="email" 
+                      value={mandatoryGuestEmail} 
+                      onChange={(e) => setMandatoryGuestEmail(e.target.value)} 
+                      onKeyDown={(e) => { if (e.key === 'Enter') { handleAddMandatoryGuest(e); } }}
+                      placeholder="vip@uom.lk" 
+                      className="flex-grow border border-slate-600 rounded-lg px-3 py-2 text-white bg-slate-800 focus:ring-2 focus:ring-amber-500 focus:border-transparent focus:outline-none text-sm placeholder-slate-500 transition" 
+                    />
+                    <button 
+                      type="button" 
+                      onClick={handleAddMandatoryGuest} 
+                      className="bg-amber-600/20 border border-amber-500/50 text-amber-400 font-bold px-4 py-2 rounded-lg hover:bg-amber-600/30 transition-colors text-sm shadow-sm"
+                    >
+                      Add
+                    </button>
+                  </div>
+
+                  <div className="flex flex-wrap gap-2">
+                    {mandatoryGuests.map((email, index) => (
+                      <span key={`mand-${index}`} className="bg-amber-500/20 text-amber-300 text-xs font-semibold px-2.5 py-1 rounded-full flex items-center gap-1.5 border border-amber-500/30">
+                        ⭐ {email}
+                        <button type="button" onClick={() => handleRemoveMandatoryGuest(email)} className="hover:text-red-400 font-black transition-colors ml-1">✕</button>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* --- REGULAR GUESTS (MOVED TO THE BOTTOM) --- */}
           {meetingType !== 'PERSONAL' && (
             <div className="bg-slate-700/30 p-4 rounded-xl border border-slate-600">
               <label className="block text-xs font-semibold text-slate-400 mb-2 uppercase tracking-wide">Invite Guests (by Email)</label>
@@ -325,7 +397,6 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
                 </button>
               </div>
 
-              {/* Display the chips for added guests */}
               <div className="flex flex-wrap gap-2">
                 {guests.map((email, index) => (
                   <span key={index} className="bg-indigo-500/20 text-indigo-300 text-xs font-semibold px-2.5 py-1 rounded-full flex items-center gap-1.5 border border-indigo-500/30">
