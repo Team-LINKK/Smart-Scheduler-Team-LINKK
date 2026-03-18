@@ -206,6 +206,23 @@ public class MeetingManager {
     }
 
     /**
+     * Updates the response state (CONFIRMED or REJECTED) for a specific guest's invitation.
+     */
+    @Transactional
+    public void respondToInvitation(Long userId, Long eventId, String responseStr) {
+        // Convert the string to the Enum (e.g., "CONFIRMED", "REJECTED")
+        MeetingState newState = MeetingState.valueOf(responseStr.toUpperCase());
+
+        // Find the exact invitation link between this user and this event
+        EventParticipant invitation = participantRepository.findByUserIdAndEventId(userId, eventId)
+                .orElseThrow(() -> new IllegalArgumentException("Invitation not found for this user and event."));
+
+        // Mutate the state and save
+        invitation.setResponseState(newState);
+        participantRepository.save(invitation);
+    }
+
+    /**
      * Cancels a meeting by its ID.
      */
     @SuppressWarnings("null")
