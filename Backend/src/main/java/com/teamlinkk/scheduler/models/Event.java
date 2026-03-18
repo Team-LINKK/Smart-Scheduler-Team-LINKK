@@ -32,8 +32,10 @@ import jakarta.persistence.Table;
 @Table(name = "events")
 @Inheritance(strategy = InheritanceType.SINGLE_TABLE)
 @DiscriminatorColumn(name = "event_type", discriminatorType = DiscriminatorType.STRING)
+@JsonIgnoreProperties(ignoreUnknown = true)
 @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "eventType")
 @JsonSubTypes({
+    @JsonSubTypes.Type(value = PersonalMeeting.class, name = "PERSONAL"),
         @JsonSubTypes.Type(value = OneOnOneMeeting.class, name = "ONE_ON_ONE"),
         @JsonSubTypes.Type(value = GroupMeeting.class, name = "GROUP")
 })
