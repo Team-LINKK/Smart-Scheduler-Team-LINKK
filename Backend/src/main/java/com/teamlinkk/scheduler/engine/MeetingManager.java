@@ -103,7 +103,7 @@ public class MeetingManager {
      * Step 2:
      * Save event directly when no conflict exists.
      */
-    @Transactional // Enforces Database Atomicity: Rolls back the entire transaction if any save operation fails
+    @Transactional 
     @SuppressWarnings("null")
     public Event addEvent(Event event) {
         User organizer = userRepository.findById(event.getOrganizer().getId())
@@ -112,20 +112,20 @@ public class MeetingManager {
 
         event.setStatus(MeetingState.PENDING);
 
-        // 1. RESCUE THE DATA BEFORE THE SAVE
+        // --- THE FIX: Rescue ALL transient data before the JPA save clears it ---
         boolean rescuedPrioritized = event.isPrioritized(); 
-        List<String> rescuedGuestEmails = event.getGuestEmails();
+        List<String> rescuedNormalEmails = event.getGuestEmails();
         List<String> rescuedMandatoryEmails = event.getMandatoryGuestEmails();
 
-        // 2. SAVE THE EVENT
+        // Save the event to the database (this generates the ID needed for participants)
         Event savedEvent = eventRepository.save(event);
 
-        // 3. PUT THE DATA BACK INTO THE SAVED EVENT
+        // --- THE FIX: Put the rescued data BACK into the saved object ---
         savedEvent.setPrioritized(rescuedPrioritized); 
-        savedEvent.setGuestEmails(rescuedGuestEmails);
+        savedEvent.setGuestEmails(rescuedNormalEmails);
         savedEvent.setMandatoryGuestEmails(rescuedMandatoryEmails);
 
-        // 4. PROCESS THE INVITATIONS
+        // Now process the invitations using the restored lists
         processGuestInvitations(savedEvent);
 
         return savedEvent;
@@ -135,7 +135,7 @@ public class MeetingManager {
      * Step 3:
      * After user confirms, remove lower-priority overlapping event(s) and save new event.
      */
-    @Transactional // Enforces Database Atomicity
+    @Transactional 
     @SuppressWarnings("null")
     public Event confirmAndReplace(@NonNull Event event) {
         User organizer = userRepository.findById(event.getOrganizer().getId())
@@ -163,18 +163,20 @@ public class MeetingManager {
             }
         }
 
-        // Enforce State Machine logic
         event.setStatus(MeetingState.PENDING);
 
-        // --- THE FIX: Rescue the transient data before JPA deletes it! ---
-        List<String> rescuedEmails = event.getGuestEmails();
+        // --- THE FIX: Rescue all transient data before saving ---
+        boolean rescuedPrioritized = event.isPrioritized();
+        List<String> rescuedNormalEmails = event.getGuestEmails();
+        List<String> rescuedMandatoryEmails = event.getMandatoryGuestEmails();
 
         Event savedEvent = eventRepository.save(event);
         
-        // Put the rescued emails back into the saved object
-        savedEvent.setGuestEmails(rescuedEmails);
+        // --- THE FIX: Restore the data so processGuestInvitations can see it ---
+        savedEvent.setPrioritized(rescuedPrioritized);
+        savedEvent.setGuestEmails(rescuedNormalEmails);
+        savedEvent.setMandatoryGuestEmails(rescuedMandatoryEmails);
 
-        // Process transient guest list and persist relational mappings
         processGuestInvitations(savedEvent);
         
         return savedEvent;
