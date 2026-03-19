@@ -13,6 +13,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import java.time.LocalDateTime; // <-- ADDED THIS IMPORT
 
 /**
  * Wraps a User participating in a specific event.
@@ -47,8 +48,16 @@ public class EventParticipant {
     @Column(name = "response_state", nullable = false)
     private MeetingState responseState;
 
+    // Kavindu's Mandatory Flag
     @Column(name = "is_mandatory", nullable = false)
     private boolean isMandatory = false;
+
+    // --- YOUR NEW ARCHITECTURE: COUNTER-PROPOSAL MEMORY ---
+    @Column(name = "proposed_start_time")
+    private LocalDateTime proposedStartTime;
+
+    @Column(name = "proposed_end_time")
+    private LocalDateTime proposedEndTime;
 
     public EventParticipant() {
     }
@@ -132,5 +141,21 @@ public class EventParticipant {
     public void setMandatory(boolean mandatory) {
         this.isMandatory = mandatory;
     }
-}
 
+    // --- YOUR NEW GETTERS AND SETTERS ---
+    public LocalDateTime getProposedStartTime() {
+        return proposedStartTime;
+    }
+
+    public void setProposedStartTime(LocalDateTime proposedStartTime) {
+        this.proposedStartTime = proposedStartTime;
+    }
+
+    public LocalDateTime getProposedEndTime() {
+        return proposedEndTime;
+    }
+
+    public void setProposedEndTime(LocalDateTime proposedEndTime) {
+        this.proposedEndTime = proposedEndTime;
+    }
+}
