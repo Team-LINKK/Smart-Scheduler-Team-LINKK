@@ -75,6 +75,14 @@ public class MeetingController {
     @PostMapping("/schedule")
     public ResponseEntity<?> schedule(@RequestBody Event event) {
         try {
+
+            System.out.println("===== INCOMING MEETING REQUEST =====");
+            System.out.println("Type: " + event.getClass().getSimpleName());
+            System.out.println("Is Prioritized? " + event.isPrioritized());
+            System.out.println("Mandatory Guests: " + event.getMandatoryGuestEmails());
+            System.out.println("Normal Guests: " + event.getGuestEmails());
+            System.out.println("====================================");
+
             if (event.getOrganizer() == null || !userRepository.existsById(event.getOrganizer().getId())) {
                 return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
                         "message", "Error: Organizer not found."
