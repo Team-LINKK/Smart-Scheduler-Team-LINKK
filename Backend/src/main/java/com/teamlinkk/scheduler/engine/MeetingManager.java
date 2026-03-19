@@ -239,19 +239,50 @@ public class MeetingManager {
 
     /**
      * Updates the response state (CONFIRMED or REJECTED) for a specific guest's invitation.
+     * If all mandatory guests confirm, it releases ON_HOLD guests to PENDING.
      */
     @Transactional
     public void respondToInvitation(Long userId, Long eventId, String responseStr) {
-        // Convert the string to the Enum (e.g., "CONFIRMED", "REJECTED")
         MeetingState newState = MeetingState.valueOf(responseStr.toUpperCase());
 
-        // Find the exact invitation link between this user and this event
+        // 1. Find the specific invitation
         EventParticipant invitation = participantRepository.findByUserIdAndEventId(userId, eventId)
-                .orElseThrow(() -> new IllegalArgumentException("Invitation not found for this user and event."));
+                .orElseThrow(() -> new IllegalArgumentException("Invitation not found."));
 
-        // Mutate the state and save
+        // 2. Update the state
         invitation.setResponseState(newState);
         participantRepository.save(invitation);
+
+        // 3. TRIGGER LOGIC: If a mandatory guest just confirmed, check the others
+        if (invitation.isMandatory() && newState == MeetingState.CONFIRMED) {
+            checkAndReleaseOnHoldGuests(eventId);
+        }
+    }
+
+    /**
+     * Helper: Checks if all mandatory guests for an event are CONFIRMED.
+     * If they are, it moves all ON_HOLD guests to PENDING.
+     */
+    private void checkAndReleaseOnHoldGuests(Long eventId) {
+        // Fetch all participants for this specific event
+        List<EventParticipant> allParticipants = participantRepository.findByEventId(eventId);
+
+        // Check if there are any mandatory guests who HAVEN'T confirmed yet
+        boolean allMandatoryConfirmed = allParticipants.stream()
+                .filter(EventParticipant::isMandatory)
+                .allMatch(p -> p.getResponseState() == MeetingState.CONFIRMED);
+
+        // If everyone mandatory is on board, release the "Normal" guests
+        if (allMandatoryConfirmed) {
+            for (EventParticipant p : allParticipants) {
+                if (p.getResponseState() == MeetingState.ON_HOLD) {
+                    p.setResponseState(MeetingState.PENDING);
+                    participantRepository.save(p);
+                    // Note: Here is where you'd typically trigger an email/notification 
+                    // to the normal guest saying "The meeting is now active for you!"
+                }
+            }
+        }
     }
 
     /**
