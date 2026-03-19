@@ -105,24 +105,29 @@ public class MeetingManager {
      */
     @Transactional // Enforces Database Atomicity: Rolls back the entire transaction if any save operation fails
     @SuppressWarnings("null")
-    public Event addEvent(@NonNull Event event) {
+    public Event addEvent(Event event) {
         User organizer = userRepository.findById(event.getOrganizer().getId())
                 .orElseThrow(() -> new IllegalArgumentException("Organizer not found"));
-
         event.setOrganizer(organizer);
-        
-        // Enforce State Machine logic: All new requests must begin as PENDING
+
         event.setStatus(MeetingState.PENDING);
 
-        List<String> rescuedEmails = event.getGuestEmails();
+        // 1. RESCUE THE DATA BEFORE THE SAVE
+        boolean rescuedPrioritized = event.isPrioritized(); 
+        List<String> rescuedGuestEmails = event.getGuestEmails();
+        List<String> rescuedMandatoryEmails = event.getMandatoryGuestEmails();
 
+        // 2. SAVE THE EVENT
         Event savedEvent = eventRepository.save(event);
-        
-        savedEvent.setGuestEmails(rescuedEmails);
 
-        // Process transient guest list and persist relational mappings
+        // 3. PUT THE DATA BACK INTO THE SAVED EVENT
+        savedEvent.setPrioritized(rescuedPrioritized); 
+        savedEvent.setGuestEmails(rescuedGuestEmails);
+        savedEvent.setMandatoryGuestEmails(rescuedMandatoryEmails);
+
+        // 4. PROCESS THE INVITATIONS
         processGuestInvitations(savedEvent);
-        
+
         return savedEvent;
     }
 
@@ -180,27 +185,52 @@ public class MeetingManager {
      * and generates the corresponding EventParticipant database records.
      */
     private void processGuestInvitations(Event savedEvent) {
-        if (savedEvent.getGuestEmails() != null && !savedEvent.getGuestEmails().isEmpty()) {
-            for (String guestIdentifier : savedEvent.getGuestEmails()) {
-                String normalizedIdentifier = guestIdentifier == null ? "" : guestIdentifier.trim();
-                if (normalizedIdentifier.isEmpty()) {
-                    throw new IllegalArgumentException("Non-existing user \"\"");
+        
+        // --- 1. PROCESS MANDATORY GUESTS (VIPs) ---
+        if (savedEvent.isPrioritized() && savedEvent.getMandatoryGuestEmails() != null) {
+            for (String email : savedEvent.getMandatoryGuestEmails()) {
+                String normalizedIdentifier = email == null ? "" : email.trim().toLowerCase();
+                if (!normalizedIdentifier.isEmpty()) {
+                    User guest = userRepository.findByEmail(normalizedIdentifier)
+                            .orElseThrow(() -> new IllegalArgumentException("Non-existing VIP user: " + normalizedIdentifier));
+
+                    EventParticipant invitation = new EventParticipant();
+                    invitation.setEvent(savedEvent);
+                    invitation.setUser(guest);
+                    invitation.setEventPriority(savedEvent.getPriority());
+                    invitation.setUserPriority(Priority.MEDIUM); 
+                    invitation.setResponseState(MeetingState.PENDING); // VIPs are notified immediately
+                    invitation.setMandatory(true); // Tag as VIP
+
+                    participantRepository.save(invitation);
                 }
+            }
+        }
 
-                // Look up the target user via normalized email
-                User guest = userRepository.findByEmail(normalizedIdentifier.toLowerCase())
-                        .orElseThrow(() -> new IllegalArgumentException("Non-existing user \"" + normalizedIdentifier + "\""));
+        // --- 2. PROCESS NORMAL GUESTS ---
+        if (savedEvent.getGuestEmails() != null) {
+            for (String email : savedEvent.getGuestEmails()) {
+                String normalizedIdentifier = email == null ? "" : email.trim().toLowerCase();
+                if (!normalizedIdentifier.isEmpty()) {
+                    User guest = userRepository.findByEmail(normalizedIdentifier)
+                            .orElseThrow(() -> new IllegalArgumentException("Non-existing user: " + normalizedIdentifier));
 
-                // Initialize the participant state link
-                EventParticipant invitation = new EventParticipant(
-                        guest,
-                        Priority.MEDIUM, // Default user priority
-                        savedEvent.getPriority(), // Inherit event priority
-                        MeetingState.PENDING // Target user must explicitly confirm
-                );
-                
-                invitation.setEvent(savedEvent);
-                participantRepository.save(invitation); 
+                    EventParticipant invitation = new EventParticipant();
+                    invitation.setEvent(savedEvent);
+                    invitation.setUser(guest);
+                    invitation.setEventPriority(savedEvent.getPriority());
+                    invitation.setUserPriority(Priority.MEDIUM);
+                    invitation.setMandatory(false); 
+
+                    // If Prioritization is ON and there ARE Mandatory guests, these normals go ON HOLD
+                    if (savedEvent.isPrioritized() && savedEvent.getMandatoryGuestEmails() != null && !savedEvent.getMandatoryGuestEmails().isEmpty()) {
+                        invitation.setResponseState(MeetingState.ON_HOLD);
+                    } else {
+                        invitation.setResponseState(MeetingState.PENDING);
+                    }
+
+                    participantRepository.save(invitation);
+                }
             }
         }
     }
