@@ -42,6 +42,24 @@ function CalendarGrid({ events, viewMode, setViewMode, onEventDeleted }) {
   const dayLabels = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
   const timeSlots = Array.from({ length: 13 }, (_, i) => i + 7);
 
+  const priorityStyles = {
+    HIGH: {
+      dot: 'bg-rose-400',
+      badge: 'bg-rose-500/15 border-rose-500/30 text-rose-300',
+      card: 'border-l-rose-400 bg-rose-500/[0.06]'
+    },
+    MEDIUM: {
+      dot: 'bg-amber-400',
+      badge: 'bg-amber-500/15 border-amber-500/30 text-amber-300',
+      card: 'border-l-amber-400 bg-amber-500/[0.06]'
+    },
+    LOW: {
+      dot: 'bg-sky-400',
+      badge: 'bg-sky-500/15 border-sky-500/30 text-sky-300',
+      card: 'border-l-sky-400 bg-sky-500/[0.06]'
+    }
+  };
+
   const formatHour = (h) => {
     if (h === 0) return '12 AM';
     if (h < 12) return `${h}:00 AM`;
@@ -81,6 +99,43 @@ function CalendarGrid({ events, viewMode, setViewMode, onEventDeleted }) {
   const headerText = activeView === 'week'
     ? `${weekStart.toLocaleDateString('default', { month: 'short', day: 'numeric' })} – ${weekEnd.toLocaleDateString('default', { month: 'short', day: 'numeric', year: 'numeric' })}`
     : `${monthName} ${currentYear}`;
+
+  const todayStart = new Date();
+  todayStart.setHours(0, 0, 0, 0);
+  const threeDayEnd = new Date(todayStart);
+  threeDayEnd.setDate(threeDayEnd.getDate() + 2);
+  threeDayEnd.setHours(23, 59, 59, 999);
+
+  const upcomingThreeDays = events
+    .filter((event) => {
+      if (!event.startTime) return false;
+      const eventStart = new Date(event.startTime);
+      return !Number.isNaN(eventStart.getTime()) && eventStart >= todayStart && eventStart <= threeDayEnd;
+    })
+    .sort((a, b) => new Date(a.startTime) - new Date(b.startTime));
+
+  const groupedThreeDayEvents = upcomingThreeDays.reduce((acc, event) => {
+    const eventDate = new Date(event.startTime);
+    const dateKey = eventDate.toDateString();
+    if (!acc[dateKey]) {
+      acc[dateKey] = {
+        label: eventDate.toLocaleDateString('default', {
+          weekday: 'long',
+          month: 'short',
+          day: 'numeric'
+        }),
+        events: []
+      };
+    }
+    acc[dateKey].events.push(event);
+    return acc;
+  }, {});
+
+  const highCount = upcomingThreeDays.filter((event) => event.priority === 'HIGH').length;
+  const mediumCount = upcomingThreeDays.filter((event) => event.priority === 'MEDIUM').length;
+  const lowCount = upcomingThreeDays.filter((event) => event.priority === 'LOW').length;
+
+  const getPriorityToken = (priority) => priorityStyles[priority] || priorityStyles.LOW;
 
   // 1. User clicks the DAY -> Opens the List
   const handleDayBoxClick = (eventsForThisDay, dayDate) => {
@@ -124,21 +179,36 @@ function CalendarGrid({ events, viewMode, setViewMode, onEventDeleted }) {
     }
   };
 
+  const dashboardHeaderText = `Next 3 Days • ${todayStart.toLocaleDateString('default', { month: 'short', day: 'numeric' })} - ${threeDayEnd.toLocaleDateString('default', { month: 'short', day: 'numeric' })}`;
+  const isDashboardView = activeView === 'dashboard';
+
   return (
     <div className="flex flex-col flex-grow relative bg-slate-950 text-white">
 
       {/* HEADER */}
       <div className="px-6 pt-5 pb-4 flex justify-between items-center">
         <div className="flex items-center gap-2">
-          <button onClick={handlePrev} className="w-9 h-9 rounded-xl flex items-center justify-center bg-slate-800/80 hover:bg-slate-700 border border-slate-700/50 transition-all text-slate-400 hover:text-white hover:scale-105 active:scale-95">
+          <button
+            onClick={handlePrev}
+            disabled={isDashboardView}
+            className={`w-9 h-9 rounded-xl flex items-center justify-center border border-slate-700/50 transition-all ${isDashboardView ? 'bg-slate-800/40 text-slate-600 cursor-not-allowed' : 'bg-slate-800/80 hover:bg-slate-700 text-slate-400 hover:text-white hover:scale-105 active:scale-95'}`}
+          >
             <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
           </button>
-          <h2 className="text-lg font-bold text-white select-none px-3 mx-3 min-w-[230px] text-center tracking-tight">{headerText}</h2>
-          <button onClick={handleNext} className="w-9 h-9 rounded-xl flex items-center justify-center bg-slate-800/80 hover:bg-slate-700 border border-slate-700/50 transition-all text-slate-400 hover:text-white hover:scale-105 active:scale-95">
+          <h2 className="text-lg font-bold text-white select-none px-3 mx-3 min-w-[230px] text-center tracking-tight">{activeView === 'dashboard' ? dashboardHeaderText : headerText}</h2>
+          <button
+            onClick={handleNext}
+            disabled={isDashboardView}
+            className={`w-9 h-9 rounded-xl flex items-center justify-center border border-slate-700/50 transition-all ${isDashboardView ? 'bg-slate-800/40 text-slate-600 cursor-not-allowed' : 'bg-slate-800/80 hover:bg-slate-700 text-slate-400 hover:text-white hover:scale-105 active:scale-95'}`}
+          >
             <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
           </button>
         </div>
         <div className="flex bg-slate-800/60 rounded-xl p-1 gap-1 border border-slate-700/40">
+          <button
+            onClick={() => setActiveView('dashboard')}
+            className={`px-5 py-1.5 rounded-lg text-sm font-semibold transition-all ${activeView === 'dashboard' ? 'bg-indigo-500 text-white shadow-lg shadow-indigo-500/25' : 'text-slate-400 hover:text-white'}`}
+          >Dashboard</button>
           <button
             onClick={() => setActiveView('month')}
             className={`px-5 py-1.5 rounded-lg text-sm font-semibold transition-all ${activeView === 'month' ? 'bg-indigo-500 text-white shadow-lg shadow-indigo-500/25' : 'text-slate-400 hover:text-white'}`}
@@ -149,6 +219,77 @@ function CalendarGrid({ events, viewMode, setViewMode, onEventDeleted }) {
           >Weekly View</button>
         </div>
       </div>
+
+      {/* ========== DASHBOARD VIEW ========== */}
+      {activeView === 'dashboard' && (
+        <div className="px-6 pb-6 space-y-4 overflow-y-auto">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+            <div className="rounded-2xl border border-slate-700/50 bg-slate-900/70 p-4">
+              <p className="text-[11px] font-bold tracking-widest text-slate-500 uppercase">Total Planned</p>
+              <p className="mt-2 text-2xl font-bold text-white">{upcomingThreeDays.length}</p>
+              <p className="text-xs text-slate-400 mt-1">Events in next 3 days</p>
+            </div>
+            <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-4">
+              <p className="text-[11px] font-bold tracking-widest text-rose-300 uppercase">High Priority</p>
+              <p className="mt-2 text-2xl font-bold text-rose-300">{highCount}</p>
+            </div>
+            <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4">
+              <p className="text-[11px] font-bold tracking-widest text-amber-300 uppercase">Medium Priority</p>
+              <p className="mt-2 text-2xl font-bold text-amber-300">{mediumCount}</p>
+            </div>
+            <div className="rounded-2xl border border-sky-500/30 bg-sky-500/10 p-4">
+              <p className="text-[11px] font-bold tracking-widest text-sky-300 uppercase">Low Priority</p>
+              <p className="mt-2 text-2xl font-bold text-sky-300">{lowCount}</p>
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-slate-700/50 bg-slate-900/70 overflow-hidden">
+            <div className="px-4 py-3 border-b border-slate-700/50 flex items-center justify-between">
+              <h3 className="text-sm font-bold tracking-wide text-white">3-Day Planning Summary</h3>
+              <span className="text-xs text-slate-400">Priority colors: High, Medium, Low</span>
+            </div>
+
+            {Object.keys(groupedThreeDayEvents).length === 0 ? (
+              <div className="p-6 text-center text-slate-400 text-sm">No events planned for the next 3 days.</div>
+            ) : (
+              <div className="divide-y divide-slate-700/40">
+                {Object.entries(groupedThreeDayEvents).map(([dateKey, dayGroup]) => (
+                  <div key={dateKey} className="p-4">
+                    <p className="text-xs font-bold tracking-widest uppercase text-indigo-300 mb-3">{dayGroup.label}</p>
+                    <div className="space-y-2">
+                      {dayGroup.events.map((event) => {
+                        const token = getPriorityToken(event.priority);
+                        const eventStart = new Date(event.startTime);
+                        const eventEnd = event.endTime ? new Date(event.endTime) : null;
+                        return (
+                          <div
+                            key={event.id}
+                            className={`rounded-xl border border-slate-700/60 border-l-[3px] px-3 py-2 ${token.card}`}
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span className={`w-2 h-2 rounded-full flex-shrink-0 ${token.dot}`} />
+                                <p className="text-sm font-semibold text-white truncate">{event.title}</p>
+                              </div>
+                              <span className={`text-[10px] font-bold px-2 py-1 rounded-full border ${token.badge}`}>
+                                {event.priority || 'LOW'}
+                              </span>
+                            </div>
+                            <p className="text-xs text-slate-400 mt-1">
+                              {eventStart.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true })}
+                              {eventEnd && ` - ${eventEnd.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true })}`}
+                            </p>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* ========== WEEK VIEW ========== */}
       {activeView === 'week' && (
