@@ -166,6 +166,15 @@ function App() {
     setIsNotificationOpen(false);
   };
 
+  const handleUserUpdated = (updatedFields) => {
+    setCurrentUser((previousUser) => {
+      if (!previousUser) return previousUser;
+      const nextUser = { ...previousUser, ...updatedFields };
+      localStorage.setItem('smart_calendar_user', JSON.stringify(nextUser));
+      return nextUser;
+    });
+  };
+
   useEffect(() => {
     const savedUser = localStorage.getItem('smart_calendar_user');
     if (savedUser) {
@@ -370,17 +379,27 @@ function App() {
               Sign Out
             </button>
             
-            <div className="w-9 h-9 rounded-full bg-indigo-600 flex items-center justify-center text-white text-sm font-bold">
-              {currentUser?.name?.charAt(0)?.toUpperCase() || 'U'}
+            <div className="w-9 h-9 rounded-full bg-indigo-600 flex items-center justify-center text-white text-sm font-bold overflow-hidden border border-indigo-400/30">
+              {currentUser?.profileImage ? (
+                <img
+                  src={currentUser.profileImage}
+                  alt={currentUser?.name || 'User'}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <span>{currentUser?.name?.charAt(0)?.toUpperCase() || 'U'}</span>
+              )}
             </div>
           </div>
         </div>
 
         {/* Calendar Grid */}
         <CalendarGrid 
+          currentUser={currentUser}
           events={events} 
           viewMode={viewMode} 
           setViewMode={setViewMode} 
+          onUserUpdated={handleUserUpdated}
           onEventDeleted={() => fetchEvents(currentUser)} 
         />
 
