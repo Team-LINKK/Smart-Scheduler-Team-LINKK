@@ -121,6 +121,27 @@ public class MeetingController {
         }
     }
 
+    @PostMapping("/auto-adjust")
+    public ResponseEntity<?> autoAdjust(@RequestBody Event event,
+                                        @RequestParam(defaultValue = "7") int lookAheadDays,
+                                        @RequestParam(defaultValue = "5") int maxAlternatives) {
+        try {
+            if (event.getOrganizer() == null || !userRepository.existsById(event.getOrganizer().getId())) {
+                return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
+                        "message", "Error: Organizer not found."
+                ));
+            }
+
+            Map<String, Object> options = meetingManager.findAutoAdjustOptions(event, lookAheadDays, maxAlternatives);
+            return ResponseEntity.ok(options);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of(
+                    "message", e.getMessage(),
+                    "action", "REJECT"
+            ));
+        }
+    }
+
     /**
      * Second step:
      * Frontend calls this only after user confirms replacement.

@@ -249,3 +249,71 @@ input[type="time"] {
   cursor: not-allowed;
 }
 
+.light-theme {
+  color: #0f172a;
+}
+
+.light-theme [class*="bg-slate-950"] {
+  background-color: #f8fafc !important;
+}
+
+.light-theme [class*="bg-slate-900"] {
+  background-color: #ffffff !important;
+}
+
+.light-theme [class*="bg-slate-800"] {
+  background-color: #f1f5f9 !important;
+}
+
+.light-theme [class*="bg-slate-700"] {
+  background-color: #e2e8f0 !important;
+}
+
+.light-theme [class*="border-slate-8"],
+.light-theme [class*="border-slate-7"],
+.light-theme [class*="border-slate-6"] {
+  border-color: #cbd5e1 !important;
+}
+
+.light-theme [class*="text-white"] {
+  color: #0f172a !important;
+}
+
+.light-theme [class*="text-slate-4"],
+.light-theme [class*="text-slate-5"],
+.light-theme [class*="text-slate-6"] {
+  color: #475569 !important;
+}
+
+.light-theme input,
+.light-theme select,
+.light-theme textarea {
+  color: #0f172a !important;
+}
+
+.light-calendar {
+  background: #f8fafc !important;
+  color: #0f172a !important;
+}
+
+.light-calendar [class*="bg-slate-95"],
+.light-calendar [class*="bg-slate-90"],
+.light-calendar [class*="bg-slate-80"],
+.light-calendar [class*="bg-slate-70"] {
+  background-color: #ffffff !important;
+}
+
+.light-calendar [class*="border-slate-8"],
+.light-calendar [class*="border-slate-7"],
+.light-calendar [class*="border-slate-6"] {
+  border-color: #cbd5e1 !important;
+}
+
+.light-calendar [class*="text-white"] {
+  color: #0f172a !important;
+}
+
+.light-calendar [class*="text-slate-"] {
+  color: #475569 !important;
+}
+

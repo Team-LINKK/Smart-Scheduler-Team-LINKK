@@ -23,6 +23,9 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
 
   const [conflictError, setConflictError] = useState(null);
   const [confirmReplace, setConfirmReplace] = useState(null);
+  const [pendingAutoAdjustMeeting, setPendingAutoAdjustMeeting] = useState(null);
+  const [isAutoAdjusting, setIsAutoAdjusting] = useState(false);
+  const [autoAdjustSummary, setAutoAdjustSummary] = useState(null);
 
   const parseApiResponse = async (response) => {
     const contentType = response.headers.get('content-type') || '';
@@ -34,6 +37,16 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
 
     const text = await response.text();
     return { data: null, message: text || null };
+  };
+
+  const formatSlotLabel = (startValue, endValue) => {
+    const startDate = new Date(startValue);
+    const endDate = new Date(endValue);
+    const validStart = !Number.isNaN(startDate.getTime());
+    const validEnd = !Number.isNaN(endDate.getTime());
+    if (!validStart || !validEnd) return 'Unavailable time format';
+
+    return `${startDate.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })} - ${endDate.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
   };
 
   const formatDateToInput = (dateValue) => {
@@ -103,6 +116,8 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
     setIsPrioritizationEnabled(false);
     setMandatoryGuestEmail('');
     setMandatoryGuests([]);
+    setPendingAutoAdjustMeeting(null);
+    setAutoAdjustSummary(null);
     if (onRequestHandled) onRequestHandled();
   };
 
@@ -130,6 +145,68 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
     } catch (error) {
       console.error("Fetch error:", error);
       setConflictError("Could not connect. Is Spring Boot running?");
+    }
+  };
+
+  const handleAutoAdjustAndSchedule = async () => {
+    if (!pendingAutoAdjustMeeting) {
+      setConflictError('No meeting is available for auto-adjust.');
+      return;
+    }
+
+    setIsAutoAdjusting(true);
+
+    try {
+      const optionsResponse = await fetch('http://localhost:8080/meetings/auto-adjust?lookAheadDays=7&maxAlternatives=5', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(pendingAutoAdjustMeeting)
+      });
+
+      const { data: optionsData, message: optionsMessage } = await parseApiResponse(optionsResponse);
+
+      if (!optionsResponse.ok || optionsData?.action !== 'FOUND' || !optionsData?.bestSlot) {
+        setConflictError(optionsMessage || optionsData?.message || 'No shared reschedule slot found.');
+        return;
+      }
+
+      const adjustedMeeting = {
+        ...pendingAutoAdjustMeeting,
+        startTime: optionsData.bestSlot.startTime,
+        endTime: optionsData.bestSlot.endTime,
+      };
+
+      const scheduleResponse = await fetch('http://localhost:8080/meetings/schedule', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(adjustedMeeting)
+      });
+
+      const { data: scheduleData, message: scheduleMessage } = await parseApiResponse(scheduleResponse);
+
+      if (!scheduleResponse.ok || scheduleData?.action !== 'SAVED') {
+        setConflictError(scheduleMessage || scheduleData?.message || 'Auto-adjust found a slot but could not save event.');
+        return;
+      }
+
+      setConflictError(null);
+      setPendingAutoAdjustMeeting(null);
+      setAutoAdjustSummary({
+        bestSlot: optionsData.bestSlot,
+        alternatives: optionsData.alternatives || [],
+        impactedAttendees: optionsData.impactedAttendees || [],
+      });
+
+      if (onEventSaved) onEventSaved();
+    } catch (error) {
+      console.error('Auto-adjust workflow failed:', error);
+      setConflictError('Auto-adjust failed. Check backend connection and try again.');
+    } finally {
+      setIsAutoAdjusting(false);
     }
   };
 
@@ -176,12 +253,14 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
       const { data, message } = await parseApiResponse(response);
 
       if (response.ok && data?.action === "SAVED") {
+        setPendingAutoAdjustMeeting(null);
         resetForm();
         if (onEventSaved) onEventSaved();
         return;
       }
 
       if (data?.action === "CONFIRM_REPLACE") {
+        setPendingAutoAdjustMeeting(newMeeting);
         setConfirmReplace({
           ...newMeeting,
           _conflictTitle: data.conflictingEventTitle,
@@ -192,6 +271,7 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
       }
 
       if (data?.action === "REJECT") {
+        setPendingAutoAdjustMeeting(newMeeting);
         setConflictError(
           data.message ||
           `Cannot schedule this event because "${data.conflictingEventTitle}" has equal or higher priority.`
@@ -503,6 +583,66 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
               >
                 Got it
               </button>
+
+              {pendingAutoAdjustMeeting && (
+                <button
+                  type="button"
+                  onClick={handleAutoAdjustAndSchedule}
+                  disabled={isAutoAdjusting}
+                  className="w-full mt-3 py-3 bg-slate-700 hover:bg-slate-600 text-slate-100 font-semibold rounded-xl transition-all text-sm border border-slate-600 disabled:opacity-60 disabled:cursor-not-allowed"
+                >
+                  {isAutoAdjusting ? 'Auto-adjusting...' : 'Auto-adjust & Save Best Slot'}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {autoAdjustSummary && (
+        <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center backdrop-blur-sm px-4">
+          <div className="bg-slate-800 rounded-2xl p-6 max-w-xl w-full shadow-2xl ring-1 ring-indigo-500/30">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-lg font-bold text-white">Auto-adjust completed</h3>
+              <button type="button" onClick={() => setAutoAdjustSummary(null)} className="text-slate-400 hover:text-white">
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+              </button>
+            </div>
+
+            <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 mb-4">
+              <p className="text-xs font-semibold text-emerald-300 uppercase tracking-wide mb-1">Scheduled Best Slot</p>
+              <p className="text-sm text-white font-medium">{formatSlotLabel(autoAdjustSummary.bestSlot?.startTime, autoAdjustSummary.bestSlot?.endTime)}</p>
+            </div>
+
+            <div className="mb-4">
+              <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide mb-2">Alternative Slots</p>
+              {autoAdjustSummary.alternatives?.length === 0 ? (
+                <p className="text-sm text-slate-400">No additional alternatives found in this window.</p>
+              ) : (
+                <div className="space-y-2 max-h-40 overflow-y-auto">
+                  {autoAdjustSummary.alternatives.map((slot, idx) => (
+                    <div key={`alt-${idx}`} className="rounded-lg border border-slate-700 bg-slate-700/40 p-2.5 text-sm text-slate-200">
+                      {formatSlotLabel(slot.startTime, slot.endTime)}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div>
+              <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide mb-2">Affected Attendees</p>
+              {autoAdjustSummary.impactedAttendees?.length === 0 ? (
+                <p className="text-sm text-slate-400">No attendee conflicts were detected for the original slot.</p>
+              ) : (
+                <div className="space-y-2 max-h-36 overflow-y-auto">
+                  {autoAdjustSummary.impactedAttendees.map((person) => (
+                    <div key={`imp-${person.userId}-${person.conflictEventId}`} className="rounded-lg border border-slate-700 bg-slate-700/40 p-2.5">
+                      <p className="text-sm font-medium text-white">{person.name}</p>
+                      <p className="text-xs text-slate-400 truncate">Conflict: {person.conflictEventTitle}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         </div>
