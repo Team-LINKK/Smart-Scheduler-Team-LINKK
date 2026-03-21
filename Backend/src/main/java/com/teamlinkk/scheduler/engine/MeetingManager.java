@@ -1,8 +1,13 @@
 package com.teamlinkk.scheduler.engine;
 
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.time.Duration;
+import java.time.LocalDateTime;
 
 import org.springframework.lang.NonNull;
 import org.springframework.stereotype.Service;
@@ -103,22 +108,31 @@ public class MeetingManager {
      * Step 2:
      * Save event directly when no conflict exists.
      */
-    @Transactional // Enforces Database Atomicity: Rolls back the entire transaction if any save operation fails
+    @Transactional 
     @SuppressWarnings("null")
-    public Event addEvent(@NonNull Event event) {
+    public Event addEvent(Event event) {
         User organizer = userRepository.findById(event.getOrganizer().getId())
                 .orElseThrow(() -> new IllegalArgumentException("Organizer not found"));
-
         event.setOrganizer(organizer);
-        
-        // Enforce State Machine logic: All new requests must begin as PENDING
+
         event.setStatus(MeetingState.PENDING);
 
+        // --- THE FIX: Rescue ALL transient data before the JPA save clears it ---
+        boolean rescuedPrioritized = event.isPrioritized(); 
+        List<String> rescuedNormalEmails = event.getGuestEmails();
+        List<String> rescuedMandatoryEmails = event.getMandatoryGuestEmails();
+
+        // Save the event to the database (this generates the ID needed for participants)
         Event savedEvent = eventRepository.save(event);
-        
-        // Process transient guest list and persist relational mappings
+
+        // --- THE FIX: Put the rescued data BACK into the saved object ---
+        savedEvent.setPrioritized(rescuedPrioritized); 
+        savedEvent.setGuestEmails(rescuedNormalEmails);
+        savedEvent.setMandatoryGuestEmails(rescuedMandatoryEmails);
+
+        // Now process the invitations using the restored lists
         processGuestInvitations(savedEvent);
-        
+
         return savedEvent;
     }
 
@@ -126,7 +140,7 @@ public class MeetingManager {
      * Step 3:
      * After user confirms, remove lower-priority overlapping event(s) and save new event.
      */
-    @Transactional // Enforces Database Atomicity
+    @Transactional 
     @SuppressWarnings("null")
     public Event confirmAndReplace(@NonNull Event event) {
         User organizer = userRepository.findById(event.getOrganizer().getId())
@@ -154,12 +168,20 @@ public class MeetingManager {
             }
         }
 
-        // Enforce State Machine logic
         event.setStatus(MeetingState.PENDING);
+
+        // --- THE FIX: Rescue all transient data before saving ---
+        boolean rescuedPrioritized = event.isPrioritized();
+        List<String> rescuedNormalEmails = event.getGuestEmails();
+        List<String> rescuedMandatoryEmails = event.getMandatoryGuestEmails();
 
         Event savedEvent = eventRepository.save(event);
         
-        // Process transient guest list and persist relational mappings
+        // --- THE FIX: Restore the data so processGuestInvitations can see it ---
+        savedEvent.setPrioritized(rescuedPrioritized);
+        savedEvent.setGuestEmails(rescuedNormalEmails);
+        savedEvent.setMandatoryGuestEmails(rescuedMandatoryEmails);
+
         processGuestInvitations(savedEvent);
         
         return savedEvent;
@@ -170,27 +192,100 @@ public class MeetingManager {
      * and generates the corresponding EventParticipant database records.
      */
     private void processGuestInvitations(Event savedEvent) {
-        if (savedEvent.getGuestEmails() != null && !savedEvent.getGuestEmails().isEmpty()) {
-            for (String guestIdentifier : savedEvent.getGuestEmails()) {
-                String normalizedIdentifier = guestIdentifier == null ? "" : guestIdentifier.trim();
-                if (normalizedIdentifier.isEmpty()) {
-                    throw new IllegalArgumentException("Non-existing user \"\"");
+        
+        // --- 1. PROCESS MANDATORY GUESTS (VIPs) ---
+        if (savedEvent.isPrioritized() && savedEvent.getMandatoryGuestEmails() != null) {
+            for (String email : savedEvent.getMandatoryGuestEmails()) {
+                String normalizedIdentifier = email == null ? "" : email.trim().toLowerCase();
+                if (!normalizedIdentifier.isEmpty()) {
+                    User guest = userRepository.findByEmail(normalizedIdentifier)
+                            .orElseThrow(() -> new IllegalArgumentException("Non-existing VIP user: " + normalizedIdentifier));
+
+                    EventParticipant invitation = new EventParticipant();
+                    invitation.setEvent(savedEvent);
+                    invitation.setUser(guest);
+                    invitation.setEventPriority(savedEvent.getPriority());
+                    invitation.setUserPriority(Priority.MEDIUM); 
+                    invitation.setResponseState(MeetingState.PENDING); // VIPs are notified immediately
+                    invitation.setMandatory(true); // Tag as VIP
+
+                    participantRepository.save(invitation);
                 }
+            }
+        }
 
-                // Look up the target user via normalized email
-                User guest = userRepository.findByEmail(normalizedIdentifier.toLowerCase())
-                        .orElseThrow(() -> new IllegalArgumentException("Non-existing user \"" + normalizedIdentifier + "\""));
+        // --- 2. PROCESS NORMAL GUESTS ---
+        if (savedEvent.getGuestEmails() != null) {
+            for (String email : savedEvent.getGuestEmails()) {
+                String normalizedIdentifier = email == null ? "" : email.trim().toLowerCase();
+                if (!normalizedIdentifier.isEmpty()) {
+                    User guest = userRepository.findByEmail(normalizedIdentifier)
+                            .orElseThrow(() -> new IllegalArgumentException("Non-existing user: " + normalizedIdentifier));
 
-                // Initialize the participant state link
-                EventParticipant invitation = new EventParticipant(
-                        guest,
-                        Priority.MEDIUM, // Default user priority
-                        savedEvent.getPriority(), // Inherit event priority
-                        MeetingState.PENDING // Target user must explicitly confirm
-                );
-                
-                invitation.setEvent(savedEvent);
-                participantRepository.save(invitation); 
+                    EventParticipant invitation = new EventParticipant();
+                    invitation.setEvent(savedEvent);
+                    invitation.setUser(guest);
+                    invitation.setEventPriority(savedEvent.getPriority());
+                    invitation.setUserPriority(Priority.MEDIUM);
+                    invitation.setMandatory(false); 
+
+                    // If Prioritization is ON and there ARE Mandatory guests, these normals go ON HOLD
+                    if (savedEvent.isPrioritized() && savedEvent.getMandatoryGuestEmails() != null && !savedEvent.getMandatoryGuestEmails().isEmpty()) {
+                        invitation.setResponseState(MeetingState.ON_HOLD);
+                    } else {
+                        invitation.setResponseState(MeetingState.PENDING);
+                    }
+
+                    participantRepository.save(invitation);
+                }
+            }
+        }
+    }
+
+    /**
+     * Updates the response state (CONFIRMED or REJECTED) for a specific guest's invitation.
+     * If all mandatory guests confirm, it releases ON_HOLD guests to PENDING.
+     */
+    @Transactional
+    public void respondToInvitation(Long userId, Long eventId, String responseStr) {
+        MeetingState newState = MeetingState.valueOf(responseStr.toUpperCase());
+
+        // 1. Find the specific invitation
+        EventParticipant invitation = participantRepository.findByUserIdAndEventId(userId, eventId)
+                .orElseThrow(() -> new IllegalArgumentException("Invitation not found."));
+
+        // 2. Update the state
+        invitation.setResponseState(newState);
+        participantRepository.save(invitation);
+
+        // 3. TRIGGER LOGIC: If a mandatory guest just confirmed, check the others
+        if (invitation.isMandatory() && newState == MeetingState.CONFIRMED) {
+            checkAndReleaseOnHoldGuests(eventId);
+        }
+    }
+
+    /**
+     * Helper: Checks if all mandatory guests for an event are CONFIRMED.
+     * If they are, it moves all ON_HOLD guests to PENDING.
+     */
+    private void checkAndReleaseOnHoldGuests(Long eventId) {
+        // Fetch all participants for this specific event
+        List<EventParticipant> allParticipants = participantRepository.findByEventId(eventId);
+
+        // Check if there are any mandatory guests who HAVEN'T confirmed yet
+        boolean allMandatoryConfirmed = allParticipants.stream()
+                .filter(EventParticipant::isMandatory)
+                .allMatch(p -> p.getResponseState() == MeetingState.CONFIRMED);
+
+        // If everyone mandatory is on board, release the "Normal" guests
+        if (allMandatoryConfirmed) {
+            for (EventParticipant p : allParticipants) {
+                if (p.getResponseState() == MeetingState.ON_HOLD) {
+                    p.setResponseState(MeetingState.PENDING);
+                    participantRepository.save(p);
+                    // Note: Here is where you'd typically trigger an email/notification 
+                    // to the normal guest saying "The meeting is now active for you!"
+                }
             }
         }
     }
@@ -241,5 +336,140 @@ public class MeetingManager {
             case MEDIUM -> 2;
             case HIGH -> 3;
         };
+    }
+
+    public Map<String, Object> findAutoAdjustOptions(@NonNull Event event, int lookAheadDays, int maxAlternatives) {
+        if (event.getOrganizer() == null || event.getOrganizer().getId() <= 0) {
+            throw new IllegalArgumentException("Organizer is required for auto-adjust.");
+        }
+
+        if (event.getStartTime() == null || event.getEndTime() == null || !event.getEndTime().isAfter(event.getStartTime())) {
+            throw new IllegalArgumentException("Valid start and end times are required for auto-adjust.");
+        }
+
+        User organizer = userRepository.findById(event.getOrganizer().getId())
+                .orElseThrow(() -> new IllegalArgumentException("Organizer not found"));
+
+        List<User> attendees = resolveAttendees(organizer, event.getGuestEmails(), event.getMandatoryGuestEmails());
+
+        List<Map<String, Object>> impactedAttendees = findImpactedAttendees(attendees, event.getStartTime(), event.getEndTime());
+
+        Duration duration = Duration.between(event.getStartTime(), event.getEndTime());
+        long durationMinutes = Math.max(duration.toMinutes(), 30);
+
+        LocalDateTime searchStart = event.getStartTime().isAfter(LocalDateTime.now())
+                ? event.getStartTime()
+                : LocalDateTime.now().plusMinutes(15);
+
+        LocalDateTime searchEnd = searchStart.plusDays(Math.max(lookAheadDays, 1));
+
+        List<Map<String, Object>> slotOptions = new ArrayList<>();
+        LocalDateTime cursor = roundUpToNextHalfHour(searchStart);
+
+        while (!cursor.plusMinutes(durationMinutes).isAfter(searchEnd) && slotOptions.size() < Math.max(maxAlternatives, 1)) {
+            if (isWithinWorkingWindow(cursor, cursor.plusMinutes(durationMinutes))
+                    && areAllAttendeesAvailable(attendees, cursor, cursor.plusMinutes(durationMinutes))) {
+                Map<String, Object> slot = new HashMap<>();
+                slot.put("startTime", cursor);
+                slot.put("endTime", cursor.plusMinutes(durationMinutes));
+                slotOptions.add(slot);
+            }
+            cursor = cursor.plusMinutes(30);
+        }
+
+        Map<String, Object> response = new HashMap<>();
+        response.put("attendeeCount", attendees.size());
+        response.put("impactedAttendees", impactedAttendees);
+
+        if (slotOptions.isEmpty()) {
+            response.put("action", "NO_SLOT_FOUND");
+            response.put("message", "No shared slot found in the configured look-ahead window.");
+            response.put("bestSlot", null);
+            response.put("alternatives", List.of());
+            return response;
+        }
+
+        Map<String, Object> bestSlot = slotOptions.get(0);
+        List<Map<String, Object>> alternatives = slotOptions.size() > 1
+                ? slotOptions.subList(1, slotOptions.size())
+                : List.of();
+
+        response.put("action", "FOUND");
+        response.put("message", "Best slot and alternatives generated.");
+        response.put("bestSlot", bestSlot);
+        response.put("alternatives", alternatives);
+        return response;
+    }
+
+    private List<User> resolveAttendees(User organizer, List<String> guestEmails, List<String> mandatoryGuestEmails) {
+        Set<Long> attendeeIds = new HashSet<>();
+        List<User> attendees = new ArrayList<>();
+
+        attendees.add(organizer);
+        attendeeIds.add(organizer.getId());
+
+        List<String> normalizedEmails = new ArrayList<>();
+        if (guestEmails != null) {
+            normalizedEmails.addAll(guestEmails);
+        }
+        if (mandatoryGuestEmails != null) {
+            normalizedEmails.addAll(mandatoryGuestEmails);
+        }
+
+        for (String rawEmail : normalizedEmails) {
+            String email = rawEmail == null ? "" : rawEmail.trim().toLowerCase();
+            if (email.isEmpty()) continue;
+
+            User user = userRepository.findByEmail(email)
+                    .orElseThrow(() -> new IllegalArgumentException("User not found for auto-adjust: " + email));
+
+            if (!attendeeIds.contains(user.getId())) {
+                attendees.add(user);
+                attendeeIds.add(user.getId());
+            }
+        }
+
+        return attendees;
+    }
+
+    private List<Map<String, Object>> findImpactedAttendees(List<User> attendees, LocalDateTime start, LocalDateTime end) {
+        List<Map<String, Object>> impacted = new ArrayList<>();
+
+        for (User attendee : attendees) {
+            List<Event> conflicts = eventRepository.findOverlappingEvents(attendee.getId(), start, end);
+            if (!conflicts.isEmpty()) {
+                Event firstConflict = conflicts.get(0);
+                Map<String, Object> item = new HashMap<>();
+                item.put("userId", attendee.getId());
+                item.put("name", attendee.getName());
+                item.put("email", attendee.getEmail());
+                item.put("conflictEventId", firstConflict.getId());
+                item.put("conflictEventTitle", firstConflict.getTitle());
+                impacted.add(item);
+            }
+        }
+
+        return impacted;
+    }
+
+    private boolean areAllAttendeesAvailable(List<User> attendees, LocalDateTime start, LocalDateTime end) {
+        for (User attendee : attendees) {
+            if (eventRepository.existsOverlappingEvent(attendee.getId(), start, end)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private LocalDateTime roundUpToNextHalfHour(LocalDateTime value) {
+        int minute = value.getMinute();
+        int addMinutes = minute == 0 || minute == 30 ? 0 : (minute < 30 ? 30 - minute : 60 - minute);
+        return value.plusMinutes(addMinutes).withSecond(0).withNano(0);
+    }
+
+    private boolean isWithinWorkingWindow(LocalDateTime start, LocalDateTime end) {
+        int startHour = start.getHour();
+        int endHour = end.getHour();
+        return startHour >= 7 && (endHour < 22 || (endHour == 22 && end.getMinute() == 0));
     }
 }

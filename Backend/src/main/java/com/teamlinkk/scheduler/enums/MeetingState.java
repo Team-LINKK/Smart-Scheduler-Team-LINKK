@@ -7,6 +7,7 @@ public enum MeetingState {
     PENDING,
     CONFIRMED,
     RESCHEDULE_REQUIRED,
-    CANCELLED
+    CANCELLED,
+    ON_HOLD
 }
 

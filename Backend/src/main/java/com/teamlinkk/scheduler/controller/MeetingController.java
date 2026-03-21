@@ -25,6 +25,7 @@ import com.teamlinkk.scheduler.models.User;
  */
 @RestController
 @RequestMapping("/meetings")
+@CrossOrigin(origins = "http://localhost:5173") 
 public class MeetingController {
 
     private final MeetingManager meetingManager;
@@ -74,6 +75,14 @@ public class MeetingController {
     @PostMapping("/schedule")
     public ResponseEntity<?> schedule(@RequestBody Event event) {
         try {
+
+            System.out.println("===== INCOMING MEETING REQUEST =====");
+            System.out.println("Type: " + event.getClass().getSimpleName());
+            System.out.println("Is Prioritized? " + event.isPrioritized());
+            System.out.println("Mandatory Guests: " + event.getMandatoryGuestEmails());
+            System.out.println("Normal Guests: " + event.getGuestEmails());
+            System.out.println("====================================");
+
             if (event.getOrganizer() == null || !userRepository.existsById(event.getOrganizer().getId())) {
                 return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
                         "message", "Error: Organizer not found."
@@ -104,6 +113,27 @@ public class MeetingController {
                     "action", "REJECT",
                     "error", e.getMessage()
             ));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of(
+                    "message", e.getMessage(),
+                    "action", "REJECT"
+            ));
+        }
+    }
+
+    @PostMapping("/auto-adjust")
+    public ResponseEntity<?> autoAdjust(@RequestBody Event event,
+                                        @RequestParam(defaultValue = "7") int lookAheadDays,
+                                        @RequestParam(defaultValue = "5") int maxAlternatives) {
+        try {
+            if (event.getOrganizer() == null || !userRepository.existsById(event.getOrganizer().getId())) {
+                return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
+                        "message", "Error: Organizer not found."
+                ));
+            }
+
+            Map<String, Object> options = meetingManager.findAutoAdjustOptions(event, lookAheadDays, maxAlternatives);
+            return ResponseEntity.ok(options);
         } catch (IllegalArgumentException e) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of(
                     "message", e.getMessage(),
@@ -182,6 +212,7 @@ public class MeetingController {
         return eventRepository.findAll();
     }
 
+    // THIS IS THE FLAWLESS ENDPOINT YOUR TEAM BUILT
     @GetMapping("/requests/{userId}")
     public ResponseEntity<?> getPendingMeetingRequests(@PathVariable Long userId) {
         if (!userRepository.existsById(userId)) {
@@ -198,5 +229,46 @@ public class MeetingController {
                 .collect(Collectors.toList());
 
         return ResponseEntity.ok(requestedEvents);
+    }
+
+    /**
+     * Endpoint for guests to Accept or Reject pending meeting invitations.
+     * Expects a URL like: POST /meetings/requests/2/respond/5?action=CONFIRMED
+     */
+    @PostMapping("/requests/{userId}/respond/{eventId}")
+    public ResponseEntity<?> respondToInvitation(
+            @PathVariable Long userId,
+            @PathVariable Long eventId,
+            @RequestParam String action) {
+        
+        try {
+            meetingManager.respondToInvitation(userId, eventId, action);
+            return ResponseEntity.ok(Map.of(
+                    "message", "Successfully updated invitation status to " + action
+            ));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
+                    "error", e.getMessage()
+            ));
+        }
+    }
+
+    
+    @GetMapping("/confirmed/{userId}")
+    public ResponseEntity<?> getConfirmedGuestMeetings(@PathVariable Long userId) {
+        if (!userRepository.existsById(userId)) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
+                    "message", "User not found"
+            ));
+        }
+
+        List<Event> confirmedEvents = eventParticipantRepository
+                .findByUserIdAndResponseState(userId, MeetingState.CONFIRMED)
+                .stream()
+                .map(participant -> participant.getEvent())
+                .filter(event -> event != null)
+                .collect(Collectors.toList());
+
+        return ResponseEntity.ok(confirmedEvents);
     }
 }

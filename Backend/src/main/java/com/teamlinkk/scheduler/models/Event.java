@@ -1,4 +1,5 @@
 package com.teamlinkk.scheduler.models;
+
 import java.time.LocalDateTime;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
@@ -34,9 +35,12 @@ import jakarta.persistence.Table;
 @DiscriminatorColumn(name = "event_type", discriminatorType = DiscriminatorType.STRING)
 @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "eventType")
 @JsonSubTypes({
-        @JsonSubTypes.Type(value = OneOnOneMeeting.class, name = "ONE_ON_ONE"),
-        @JsonSubTypes.Type(value = GroupMeeting.class, name = "GROUP")
+    @JsonSubTypes.Type(value = PersonalMeeting.class, name = "PERSONAL"),
+    @JsonSubTypes.Type(value = OneOnOneMeeting.class, name = "ONE_ON_ONE"),
+    @JsonSubTypes.Type(value = GroupMeeting.class, name = "GROUP")
 })
+
+@JsonIgnoreProperties(value = {"hibernateLazyInitializer", "handler"}, ignoreUnknown = true)
 public abstract class Event {
 
     @Id
@@ -68,8 +72,17 @@ public abstract class Event {
     @Column(nullable = false)
     private Priority priority;
 
+    @com.fasterxml.jackson.annotation.JsonProperty("guestEmails")
     @jakarta.persistence.Transient
     private java.util.List<String> guestEmails;
+
+    @com.fasterxml.jackson.annotation.JsonProperty("mandatoryGuestEmails")
+    @jakarta.persistence.Transient
+    private java.util.List<String> mandatoryGuestEmails;
+
+    // 👇 FIXED: Removed 'is' from the variable name completely
+    @jakarta.persistence.Transient
+    private boolean prioritized;
 
     protected Event() {
     }
@@ -173,5 +186,23 @@ public abstract class Event {
     public void setGuestEmails(java.util.List<String> guestEmails) {
         this.guestEmails = guestEmails;
     }
-}
 
+    public java.util.List<String> getMandatoryGuestEmails() {
+        return mandatoryGuestEmails;
+    }
+
+    public void setMandatoryGuestEmails(java.util.List<String> mandatoryGuestEmails) {
+        this.mandatoryGuestEmails = mandatoryGuestEmails;
+    }
+
+    // 👇 FIXED: Updated Getter
+    public boolean isPrioritized() {
+        return prioritized;
+    }
+
+    // 👇 FIXED: Updated Setter and forced Jackson to map directly to it
+    @com.fasterxml.jackson.annotation.JsonAlias({"prioritized", "isPrioritized"})
+    public void setPrioritized(boolean prioritized) {
+        this.prioritized = prioritized;
+    }
+}

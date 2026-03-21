@@ -16,8 +16,38 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
   const [guestEmail, setGuestEmail] = useState('');
   const [guests, setGuests] = useState([]);
 
+  // --- NEW: MANDATORY GUESTS STATE ---
+  const [isPrioritizationEnabled, setIsPrioritizationEnabled] = useState(false);
+  const [mandatoryGuestEmail, setMandatoryGuestEmail] = useState('');
+  const [mandatoryGuests, setMandatoryGuests] = useState([]);
+
   const [conflictError, setConflictError] = useState(null);
   const [confirmReplace, setConfirmReplace] = useState(null);
+  const [pendingAutoAdjustMeeting, setPendingAutoAdjustMeeting] = useState(null);
+  const [isAutoAdjusting, setIsAutoAdjusting] = useState(false);
+  const [autoAdjustSummary, setAutoAdjustSummary] = useState(null);
+
+  const parseApiResponse = async (response) => {
+    const contentType = response.headers.get('content-type') || '';
+
+    if (contentType.includes('application/json')) {
+      const data = await response.json();
+      return { data, message: data?.error || data?.message || null };
+    }
+
+    const text = await response.text();
+    return { data: null, message: text || null };
+  };
+
+  const formatSlotLabel = (startValue, endValue) => {
+    const startDate = new Date(startValue);
+    const endDate = new Date(endValue);
+    const validStart = !Number.isNaN(startDate.getTime());
+    const validEnd = !Number.isNaN(endDate.getTime());
+    if (!validStart || !validEnd) return 'Unavailable time format';
+
+    return `${startDate.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })} - ${endDate.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+  };
 
   const formatDateToInput = (dateValue) => {
     const year = dateValue.getFullYear();
@@ -49,7 +79,10 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
   // --- NEW: HELPER FUNCTIONS FOR GUESTS ---
   const handleAddGuest = (e) => {
     e.preventDefault();
-    if (guestEmail && !guests.includes(guestEmail)) {
+    if (meetingType === 'ONE_ON_ONE' && guests.length >= 1) return;
+    
+    // Check: Only add if not in normal guests AND not in mandatory guests
+    if (guestEmail && !guests.includes(guestEmail) && !mandatoryGuests.includes(guestEmail)) {
       setGuests([...guests, guestEmail]);
       setGuestEmail('');
     }
@@ -59,21 +92,32 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
     setGuests(guests.filter(email => email !== emailToRemove));
   };
 
+  // --- NEW: HELPER FUNCTIONS FOR MANDATORY GUESTS ---
+  const handleAddMandatoryGuest = (e) => {
+    e.preventDefault();
+    
+    // Check: Only add if not in mandatory guests AND not in normal guests
+    if (mandatoryGuestEmail && !mandatoryGuests.includes(mandatoryGuestEmail) && !guests.includes(mandatoryGuestEmail)) {
+      setMandatoryGuests([...mandatoryGuests, mandatoryGuestEmail]);
+      setMandatoryGuestEmail('');
+    }
+  };
+
+  const handleRemoveMandatoryGuest = (emailToRemove) => {
+    setMandatoryGuests(mandatoryGuests.filter(email => email !== emailToRemove));
+  };
+
   const resetForm = () => {
-    setIsSidebarOpen(false);
-    setEventTitle('');
-    setEventDescription('');
-    setFromDate('');
-    setFromTime('');
-    setToDate('');
-    setToTime('');
-    setEventPriority('No priority');
-    setConflictError(null);
-    setConfirmReplace(null);
-    // Reset guest data
+    // ... your existing resets ...
     setMeetingType('PERSONAL');
     setGuestEmail('');
     setGuests([]);
+    // Add these 3 lines:
+    setIsPrioritizationEnabled(false);
+    setMandatoryGuestEmail('');
+    setMandatoryGuests([]);
+    setPendingAutoAdjustMeeting(null);
+    setAutoAdjustSummary(null);
     if (onRequestHandled) onRequestHandled();
   };
 
@@ -90,17 +134,79 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
         body: JSON.stringify(confirmReplace)
       });
 
-      const replaceData = await replaceResponse.json();
+      const { data: replaceData, message } = await parseApiResponse(replaceResponse);
 
-      if (replaceData.action === "REPLACED") {
+      if (replaceResponse.ok && replaceData?.action === "REPLACED") {
         resetForm();
         if (onEventSaved) onEventSaved();
       } else {
-        setConflictError(replaceData.error || "Replacement failed.");
+        setConflictError(message || "Replacement failed.");
       }
     } catch (error) {
       console.error("Fetch error:", error);
       setConflictError("Could not connect. Is Spring Boot running?");
+    }
+  };
+
+  const handleAutoAdjustAndSchedule = async () => {
+    if (!pendingAutoAdjustMeeting) {
+      setConflictError('No meeting is available for auto-adjust.');
+      return;
+    }
+
+    setIsAutoAdjusting(true);
+
+    try {
+      const optionsResponse = await fetch('http://localhost:8080/meetings/auto-adjust?lookAheadDays=7&maxAlternatives=5', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(pendingAutoAdjustMeeting)
+      });
+
+      const { data: optionsData, message: optionsMessage } = await parseApiResponse(optionsResponse);
+
+      if (!optionsResponse.ok || optionsData?.action !== 'FOUND' || !optionsData?.bestSlot) {
+        setConflictError(optionsMessage || optionsData?.message || 'No shared reschedule slot found.');
+        return;
+      }
+
+      const adjustedMeeting = {
+        ...pendingAutoAdjustMeeting,
+        startTime: optionsData.bestSlot.startTime,
+        endTime: optionsData.bestSlot.endTime,
+      };
+
+      const scheduleResponse = await fetch('http://localhost:8080/meetings/schedule', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(adjustedMeeting)
+      });
+
+      const { data: scheduleData, message: scheduleMessage } = await parseApiResponse(scheduleResponse);
+
+      if (!scheduleResponse.ok || scheduleData?.action !== 'SAVED') {
+        setConflictError(scheduleMessage || scheduleData?.message || 'Auto-adjust found a slot but could not save event.');
+        return;
+      }
+
+      setConflictError(null);
+      setPendingAutoAdjustMeeting(null);
+      setAutoAdjustSummary({
+        bestSlot: optionsData.bestSlot,
+        alternatives: optionsData.alternatives || [],
+        impactedAttendees: optionsData.impactedAttendees || [],
+      });
+
+      if (onEventSaved) onEventSaved();
+    } catch (error) {
+      console.error('Auto-adjust workflow failed:', error);
+      setConflictError('Auto-adjust failed. Check backend connection and try again.');
+    } finally {
+      setIsAutoAdjusting(false);
     }
   };
 
@@ -121,7 +227,7 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
 
     // --- UPGRADED: THE DYNAMIC PAYLOAD ---
     const newMeeting = {
-      eventType: meetingType, // Now dynamic!
+      eventType: meetingType,
       title: eventTitle,
       description: eventDescription,
       startTime: `${fromDate}T${fromTime}:00`,
@@ -129,7 +235,10 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
       priority: mappedPriority,
       status: "CONFIRMED", 
       organizer: { id: currentUser.id },
-      guestEmails: guests // Sending the guest array to Java!
+      guestEmails: guests,
+      // Add whatever field your backend expects here! For example:
+      mandatoryGuestEmails: isPrioritizationEnabled ? mandatoryGuests : [],
+      isPrioritized: isPrioritizationEnabled 
     };
 
     try {
@@ -141,15 +250,17 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
         body: JSON.stringify(newMeeting)
       });
 
-      const data = await response.json();
+      const { data, message } = await parseApiResponse(response);
 
-      if (data.action === "SAVED") {
+      if (response.ok && data?.action === "SAVED") {
+        setPendingAutoAdjustMeeting(null);
         resetForm();
         if (onEventSaved) onEventSaved();
         return;
       }
 
-      if (data.action === "CONFIRM_REPLACE") {
+      if (data?.action === "CONFIRM_REPLACE") {
+        setPendingAutoAdjustMeeting(newMeeting);
         setConfirmReplace({
           ...newMeeting,
           _conflictTitle: data.conflictingEventTitle,
@@ -159,7 +270,8 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
         return;
       }
 
-      if (data.action === "REJECT") {
+      if (data?.action === "REJECT") {
+        setPendingAutoAdjustMeeting(newMeeting);
         setConflictError(
           data.message ||
           `Cannot schedule this event because "${data.conflictingEventTitle}" has equal or higher priority.`
@@ -167,10 +279,26 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
         return;
       }
 
-      setConflictError(data.error || data.message || "Something went wrong.");
+      setConflictError(message || `Request failed (${response.status})`);
     } catch (error) {
       console.error("Fetch error:", error);
       setConflictError("Could not connect. Is Spring Boot running?");
+    }
+  };
+
+  // --- NEW: Handle switching meeting types ---
+  const handleMeetingTypeChange = (e) => {
+    const newType = e.target.value;
+    setMeetingType(newType);
+
+    if (newType === 'ONE_ON_ONE' && guests.length > 1) {
+      setGuests([guests[0]]);
+    }
+    
+    // Add this to clear prioritization if they switch to 1-on-1 or Personal
+    if (newType !== 'GROUP') {
+      setIsPrioritizationEnabled(false);
+      setMandatoryGuests([]);
     }
   };
 
@@ -255,13 +383,70 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
           {/* --- NEW: SHAPE-SHIFTING UI FOR GUESTS --- */}
           <div>
             <label className="block text-xs font-semibold text-slate-400 mb-1.5 uppercase tracking-wide">Meeting Type</label>
-            <select value={meetingType} onChange={(e) => setMeetingType(e.target.value)} className="w-full border border-slate-600 rounded-lg px-4 py-2.5 text-white bg-slate-700/50 focus:ring-2 focus:ring-indigo-500 focus:border-transparent focus:outline-none cursor-pointer [color-scheme:dark]">
-              <option value="PERSONAL">Personal Time Block</option>
-              <option value="ONE_ON_ONE">1-on-1 Meeting</option>
-              <option value="GROUP">Group Meeting</option>
+            <select 
+              value={meetingType} 
+              onChange={handleMeetingTypeChange} 
+              className="w-full border border-slate-600 rounded-lg px-4 py-2.5 text-white bg-slate-700/50 focus:ring-2 focus:ring-indigo-500 focus:border-transparent focus:outline-none cursor-pointer [color-scheme:dark]"
+            >
+              <option value="PERSONAL" className="bg-slate-800 text-white">Personal Time Block</option>
+              <option value="ONE_ON_ONE" className="bg-slate-800 text-white">1-on-1 Meeting</option>
+              <option value="GROUP" className="bg-slate-800 text-white">Group Meeting</option>
             </select>
           </div>
 
+          
+
+          {/* --- NEW: GROUP PRIORITIZATION (MOVED TO THE TOP) --- */}
+          {meetingType === 'GROUP' && (
+            <div className="bg-slate-700/30 p-4 rounded-xl border border-slate-600">
+              <label className="flex items-center gap-3 cursor-pointer">
+                <input 
+                  type="checkbox" 
+                  checked={isPrioritizationEnabled}
+                  onChange={(e) => setIsPrioritizationEnabled(e.target.checked)}
+                  className="w-4 h-4 text-indigo-600 rounded border-slate-500 bg-slate-800 focus:ring-indigo-500 cursor-pointer"
+                />
+                <span className="text-sm font-semibold text-slate-300">Group meeting member prioritization</span>
+              </label>
+
+              {isPrioritizationEnabled && (
+                <div className="mt-4 pt-4 border-t border-slate-600/60 animate-[fadeIn_0.2s_ease-out]">
+                  <label className="block text-xs font-semibold text-amber-400 mb-2 uppercase tracking-wide">
+                    Invite Mandatory Guests (by Email)
+                  </label>
+                  
+                  <div className="flex gap-2 mb-3">
+                    <input 
+                      type="email" 
+                      value={mandatoryGuestEmail} 
+                      onChange={(e) => setMandatoryGuestEmail(e.target.value)} 
+                      onKeyDown={(e) => { if (e.key === 'Enter') { handleAddMandatoryGuest(e); } }}
+                      placeholder="vip@uom.lk" 
+                      className="flex-grow border border-slate-600 rounded-lg px-3 py-2 text-white bg-slate-800 focus:ring-2 focus:ring-amber-500 focus:border-transparent focus:outline-none text-sm placeholder-slate-500 transition" 
+                    />
+                    <button 
+                      type="button" 
+                      onClick={handleAddMandatoryGuest} 
+                      className="bg-amber-600/20 border border-amber-500/50 text-amber-400 font-bold px-4 py-2 rounded-lg hover:bg-amber-600/30 transition-colors text-sm shadow-sm"
+                    >
+                      Add
+                    </button>
+                  </div>
+
+                  <div className="flex flex-wrap gap-2">
+                    {mandatoryGuests.map((email, index) => (
+                      <span key={`mand-${index}`} className="bg-amber-500/20 text-amber-300 text-xs font-semibold px-2.5 py-1 rounded-full flex items-center gap-1.5 border border-amber-500/30">
+                        ⭐ {email}
+                        <button type="button" onClick={() => handleRemoveMandatoryGuest(email)} className="hover:text-red-400 font-black transition-colors ml-1">✕</button>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* --- REGULAR GUESTS (MOVED TO THE BOTTOM) --- */}
           {meetingType !== 'PERSONAL' && (
             <div className="bg-slate-700/30 p-4 rounded-xl border border-slate-600">
               <label className="block text-xs font-semibold text-slate-400 mb-2 uppercase tracking-wide">Invite Guests (by Email)</label>
@@ -278,15 +463,20 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
                   value={guestEmail} 
                   onChange={(e) => setGuestEmail(e.target.value)} 
                   onKeyDown={(e) => { if (e.key === 'Enter') { handleAddGuest(e); } }}
-                  placeholder="friend@uom.lk" 
-                  className="flex-grow border border-slate-600 rounded-lg px-3 py-2 text-white bg-slate-800 focus:ring-2 focus:ring-indigo-500 focus:border-transparent focus:outline-none text-sm placeholder-slate-500 transition" 
+                  placeholder={meetingType === 'ONE_ON_ONE' && guests.length >= 1 ? "1-on-1 limit reached" : "friend@uom.lk"} 
+                  disabled={meetingType === 'ONE_ON_ONE' && guests.length >= 1}
+                  className="flex-grow border border-slate-600 rounded-lg px-3 py-2 text-white bg-slate-800 focus:ring-2 focus:ring-indigo-500 focus:border-transparent focus:outline-none text-sm placeholder-slate-500 transition disabled:opacity-50 disabled:cursor-not-allowed" 
                 />
-                <button type="button" onClick={handleAddGuest} className="bg-slate-600 text-white font-bold px-4 py-2 rounded-lg hover:bg-slate-500 transition-colors text-sm shadow-sm">
+                <button 
+                  type="button" 
+                  onClick={handleAddGuest} 
+                  disabled={meetingType === 'ONE_ON_ONE' && guests.length >= 1}
+                  className="bg-slate-600 text-white font-bold px-4 py-2 rounded-lg hover:bg-slate-500 transition-colors text-sm shadow-sm disabled:opacity-50 disabled:cursor-not-allowed hover:disabled:bg-slate-600"
+                >
                   Add
                 </button>
               </div>
 
-              {/* Display the chips for added guests */}
               <div className="flex flex-wrap gap-2">
                 {guests.map((email, index) => (
                   <span key={index} className="bg-indigo-500/20 text-indigo-300 text-xs font-semibold px-2.5 py-1 rounded-full flex items-center gap-1.5 border border-indigo-500/30">
@@ -393,6 +583,66 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
               >
                 Got it
               </button>
+
+              {pendingAutoAdjustMeeting && (
+                <button
+                  type="button"
+                  onClick={handleAutoAdjustAndSchedule}
+                  disabled={isAutoAdjusting}
+                  className="w-full mt-3 py-3 bg-slate-700 hover:bg-slate-600 text-slate-100 font-semibold rounded-xl transition-all text-sm border border-slate-600 disabled:opacity-60 disabled:cursor-not-allowed"
+                >
+                  {isAutoAdjusting ? 'Auto-adjusting...' : 'Auto-adjust & Save Best Slot'}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {autoAdjustSummary && (
+        <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center backdrop-blur-sm px-4">
+          <div className="bg-slate-800 rounded-2xl p-6 max-w-xl w-full shadow-2xl ring-1 ring-indigo-500/30">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-lg font-bold text-white">Auto-adjust completed</h3>
+              <button type="button" onClick={() => setAutoAdjustSummary(null)} className="text-slate-400 hover:text-white">
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+              </button>
+            </div>
+
+            <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 mb-4">
+              <p className="text-xs font-semibold text-emerald-300 uppercase tracking-wide mb-1">Scheduled Best Slot</p>
+              <p className="text-sm text-white font-medium">{formatSlotLabel(autoAdjustSummary.bestSlot?.startTime, autoAdjustSummary.bestSlot?.endTime)}</p>
+            </div>
+
+            <div className="mb-4">
+              <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide mb-2">Alternative Slots</p>
+              {autoAdjustSummary.alternatives?.length === 0 ? (
+                <p className="text-sm text-slate-400">No additional alternatives found in this window.</p>
+              ) : (
+                <div className="space-y-2 max-h-40 overflow-y-auto">
+                  {autoAdjustSummary.alternatives.map((slot, idx) => (
+                    <div key={`alt-${idx}`} className="rounded-lg border border-slate-700 bg-slate-700/40 p-2.5 text-sm text-slate-200">
+                      {formatSlotLabel(slot.startTime, slot.endTime)}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div>
+              <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide mb-2">Affected Attendees</p>
+              {autoAdjustSummary.impactedAttendees?.length === 0 ? (
+                <p className="text-sm text-slate-400">No attendee conflicts were detected for the original slot.</p>
+              ) : (
+                <div className="space-y-2 max-h-36 overflow-y-auto">
+                  {autoAdjustSummary.impactedAttendees.map((person) => (
+                    <div key={`imp-${person.userId}-${person.conflictEventId}`} className="rounded-lg border border-slate-700 bg-slate-700/40 p-2.5">
+                      <p className="text-sm font-medium text-white">{person.name}</p>
+                      <p className="text-xs text-slate-400 truncate">Conflict: {person.conflictEventTitle}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         </div>

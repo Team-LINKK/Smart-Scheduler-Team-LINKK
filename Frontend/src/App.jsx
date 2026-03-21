@@ -6,7 +6,7 @@ import Sidebar from './components/Sidebar';
 
 function App() {
   const [isLoggedIn, setIsLoggedIn] = useState(false);
-  const [currentUser, setCurrentUser] = useState(null); // Changed to null (it will hold an object)
+  const [currentUser, setCurrentUser] = useState(null); 
   const [events, setEvents] = useState([]);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [viewMode, setViewMode] = useState('Month');
@@ -25,43 +25,52 @@ function App() {
     [pendingRequests.length, reminders.length]
   );
 
-  // --- CHANGED: Now it accepts the user directly so it doesn't have to wait for React state! ---
   const fetchEvents = async (userToFetch = currentUser) => {
     if (!userToFetch || !userToFetch.id) return; 
 
     try {
-      const [allMeetingsResponse, requestsResponse] = await Promise.all([
+      // Fetch all three lists at the same time!
+      const [allMeetingsResponse, requestsResponse, confirmedResponse] = await Promise.all([
         fetch('http://localhost:8080/meetings/all'),
-        fetch(`http://localhost:8080/meetings/requests/${userToFetch.id}`)
+        fetch(`http://localhost:8080/meetings/requests/${userToFetch.id}`),
+        fetch(`http://localhost:8080/meetings/confirmed/${userToFetch.id}`)
       ]);
 
+      // 1. Events I Organized
       let allMeetings = [];
       if (allMeetingsResponse.ok) {
         allMeetings = await allMeetingsResponse.json();
       }
-
-      const myEvents = allMeetings.filter(
+      const myOrganizedEvents = allMeetings.filter(
         (event) => String(event.organizer?.id) === String(userToFetch.id)
       );
 
+      // 2. Events I Accepted as a Guest
+      let myConfirmedGuestEvents = [];
+      if (confirmedResponse.ok) {
+        myConfirmedGuestEvents = await confirmedResponse.json();
+      }
+
+      // 3. Pending Requests
       let pendingRequestEvents = [];
       if (requestsResponse.ok) {
         pendingRequestEvents = await requestsResponse.json();
       }
-
       const normalizedPendingRequests = pendingRequestEvents.map((event) => ({
         ...event,
         _isPendingRequest: true,
       }));
 
+      // Merge all three groups together by ID so there are no duplicates
       const mergedById = new Map();
-      [...myEvents, ...normalizedPendingRequests].forEach((event) => {
+      [...myOrganizedEvents, ...myConfirmedGuestEvents, ...normalizedPendingRequests].forEach((event) => {
         mergedById.set(event.id, event);
       });
 
       const mergedEvents = Array.from(mergedById.values());
       setEvents(mergedEvents);
 
+      // Set Pending list for the notification bell
       const sortedPending = normalizedPendingRequests
         .slice()
         .sort((a, b) => {
@@ -71,6 +80,7 @@ function App() {
         });
       setPendingRequests(sortedPending);
 
+      // Set Reminders
       const now = new Date();
       const nextWeek = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
 
@@ -88,6 +98,25 @@ function App() {
       console.error('Failed to fetch events:', error);
       setPendingRequests([]);
       setReminders([]);
+    }
+  };
+
+  const handleInvitationResponse = async (eventId, action) => {
+    if (!currentUser || !currentUser.id) return;
+
+    try {
+      const response = await fetch(`http://localhost:8080/meetings/requests/${currentUser.id}/respond/${eventId}?action=${action}`, {
+        method: 'POST',
+      });
+
+      if (response.ok) {
+        // Immediately refresh the UI
+        fetchEvents(currentUser);
+      } else {
+        console.error("Failed to respond to invitation");
+      }
+    } catch (error) {
+      console.error("Network error while responding to invitation:", error);
     }
   };
 
@@ -137,16 +166,25 @@ function App() {
     setIsNotificationOpen(false);
   };
 
+  const handleUserUpdated = (updatedFields) => {
+    setCurrentUser((previousUser) => {
+      if (!previousUser) return previousUser;
+      const nextUser = { ...previousUser, ...updatedFields };
+      localStorage.setItem('smart_calendar_user', JSON.stringify(nextUser));
+      return nextUser;
+    });
+  };
+
   useEffect(() => {
     const savedUser = localStorage.getItem('smart_calendar_user');
     if (savedUser) {
       try {
         const user = JSON.parse(savedUser);
         setIsLoggedIn(true);
-        setCurrentUser(user); // Save the WHOLE object, not just the name
-        fetchEvents(user);    // Pass the object directly to the fetch function
+        setCurrentUser(user); 
+        fetchEvents(user);    
       } catch (error) {
-        handleLogout(); // If old string data is stuck in local storage, clear it out
+        handleLogout(); 
       }
     }
   }, []);
@@ -177,8 +215,8 @@ function App() {
       return <Register 
         onRegister={(user) => {
           setIsLoggedIn(true);
-          setCurrentUser(user); // Save the object
-          fetchEvents(user);    // Pass the object
+          setCurrentUser(user); 
+          fetchEvents(user);    
         }}
         onBackToLogin={() => setShowRegister(false)}
       />;
@@ -186,8 +224,8 @@ function App() {
     return <Login 
       onLogin={(user) => {
         setIsLoggedIn(true);
-        setCurrentUser(user); // Save the object
-        fetchEvents(user);    // Pass the object
+        setCurrentUser(user); 
+        fetchEvents(user);    
       }}
       onSwitchToRegister={() => setShowRegister(true)}
     />;
@@ -200,7 +238,7 @@ function App() {
         {/* Navbar */}
         <div className="flex justify-between items-center bg-slate-900 px-6 py-4 border-b border-slate-800">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-linear-to-br from-indigo-500 to-purple-600 flex items-center justify-center shadow-lg shadow-indigo-500/20">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center shadow-lg shadow-indigo-500/20">
               <svg className="w-5 h-5 text-white" fill="currentColor" viewBox="0 0 24 24"><path d="M19 4h-1V2h-2v2H8V2H6v2H5a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2V6a2 2 0 00-2-2zm0 16H5V10h14v10zm0-12H5V6h14v2z"/></svg>
             </div>
             <div>
@@ -280,11 +318,26 @@ function App() {
                         <p className="text-xs text-slate-400">No pending requests.</p>
                       ) : (
                         <div className="space-y-2">
-                          {pendingRequests.slice(0, 5).map((event) => (
-                            <div key={`pending-${event.id}`} className="bg-slate-700/40 border border-slate-600 rounded-lg p-2.5">
+                          {pendingRequests.map((event) => (
+                            <div key={`pending-${event.id}`} className="bg-slate-700/40 border border-slate-600 rounded-lg p-3">
                               <p className="text-sm text-white font-medium truncate">{event.title}</p>
                               <p className="text-xs text-slate-400 truncate mt-0.5">From: {event.organizer?.name || 'Unknown user'}</p>
-                              <p className="text-xs text-slate-400 mt-0.5">{event.startTime ? new Date(event.startTime).toLocaleString() : 'No time set'}</p>
+                              <p className="text-xs text-slate-400 mt-0.5 mb-3">{event.startTime ? new Date(event.startTime).toLocaleString() : 'No time set'}</p>
+                              
+                              <div className="flex gap-2">
+                                <button 
+                                  onClick={() => handleInvitationResponse(event.id, 'CONFIRMED')}
+                                  className="flex-1 bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold py-1.5 rounded-md transition-colors border border-indigo-500/50"
+                                >
+                                  Accept
+                                </button>
+                                <button 
+                                  onClick={() => handleInvitationResponse(event.id, 'REJECTED')}
+                                  className="flex-1 bg-slate-600 hover:bg-slate-500 text-white text-[11px] font-bold py-1.5 rounded-md transition-colors border border-slate-500/50"
+                                >
+                                  Reject
+                                </button>
+                              </div>
                             </div>
                           ))}
                         </div>
@@ -326,17 +379,27 @@ function App() {
               Sign Out
             </button>
             
-            <div className="w-9 h-9 rounded-full bg-indigo-600 flex items-center justify-center text-white text-sm font-bold">
-              {currentUser?.name?.charAt(0)?.toUpperCase() || 'U'}
+            <div className="w-9 h-9 rounded-full bg-indigo-600 flex items-center justify-center text-white text-sm font-bold overflow-hidden border border-indigo-400/30">
+              {currentUser?.profileImage ? (
+                <img
+                  src={currentUser.profileImage}
+                  alt={currentUser?.name || 'User'}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <span>{currentUser?.name?.charAt(0)?.toUpperCase() || 'U'}</span>
+              )}
             </div>
           </div>
         </div>
 
         {/* Calendar Grid */}
         <CalendarGrid 
+          currentUser={currentUser}
           events={events} 
           viewMode={viewMode} 
           setViewMode={setViewMode} 
+          onUserUpdated={handleUserUpdated}
           onEventDeleted={() => fetchEvents(currentUser)} 
         />
 

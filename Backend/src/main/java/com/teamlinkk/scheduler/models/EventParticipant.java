@@ -47,6 +47,9 @@ public class EventParticipant {
     @Column(name = "response_state", nullable = false)
     private MeetingState responseState;
 
+    @Column(name = "is_mandatory", nullable = false)
+    private boolean isMandatory = false;
+
     public EventParticipant() {
     }
 
@@ -120,6 +123,14 @@ public class EventParticipant {
      */
     public void updateEventPriority(Priority priority) {
         this.eventPriority = priority;
+    }
+
+    public boolean isMandatory() {
+        return isMandatory;
+    }
+
+    public void setMandatory(boolean mandatory) {
+        this.isMandatory = mandatory;
     }
 }
 

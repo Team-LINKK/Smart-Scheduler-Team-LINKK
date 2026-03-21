@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 
-function CalendarGrid({ events, viewMode, setViewMode, onEventDeleted }) {
+function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDeleted, onUserUpdated }) {
   
   const [displayDate, setDisplayDate] = useState(new Date());
   
@@ -8,6 +8,11 @@ function CalendarGrid({ events, viewMode, setViewMode, onEventDeleted }) {
   const [selectedDayEvents, setSelectedDayEvents] = useState(null);
   const [selectedEvent, setSelectedEvent] = useState(null);
   const [activeView, setActiveView] = useState('week');
+  const [friendSearchQuery, setFriendSearchQuery] = useState('');
+  const [friendSearchResults, setFriendSearchResults] = useState([]);
+  const [isFriendSearching, setIsFriendSearching] = useState(false);
+  const [friends, setFriends] = useState([]);
+  const [friendRequests, setFriendRequests] = useState([]);
 
   const actualToday = new Date();
 
@@ -41,6 +46,25 @@ function CalendarGrid({ events, viewMode, setViewMode, onEventDeleted }) {
 
   const dayLabels = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
   const timeSlots = Array.from({ length: 13 }, (_, i) => i + 7);
+  const socialStorageKey = currentUser?.id ? `smart_scheduler_social_${currentUser.id}` : null;
+
+  const priorityStyles = {
+    HIGH: {
+      dot: 'bg-rose-400',
+      badge: 'bg-rose-500/15 border-rose-500/30 text-rose-300',
+      card: 'border-l-rose-400 bg-rose-500/[0.06]'
+    },
+    MEDIUM: {
+      dot: 'bg-amber-400',
+      badge: 'bg-amber-500/15 border-amber-500/30 text-amber-300',
+      card: 'border-l-amber-400 bg-amber-500/[0.06]'
+    },
+    LOW: {
+      dot: 'bg-sky-400',
+      badge: 'bg-sky-500/15 border-sky-500/30 text-sky-300',
+      card: 'border-l-sky-400 bg-sky-500/[0.06]'
+    }
+  };
 
   const formatHour = (h) => {
     if (h === 0) return '12 AM';
@@ -81,6 +105,156 @@ function CalendarGrid({ events, viewMode, setViewMode, onEventDeleted }) {
   const headerText = activeView === 'week'
     ? `${weekStart.toLocaleDateString('default', { month: 'short', day: 'numeric' })} – ${weekEnd.toLocaleDateString('default', { month: 'short', day: 'numeric', year: 'numeric' })}`
     : `${monthName} ${currentYear}`;
+
+  const todayStart = new Date();
+  todayStart.setHours(0, 0, 0, 0);
+  const threeDayEnd = new Date(todayStart);
+  threeDayEnd.setDate(threeDayEnd.getDate() + 2);
+  threeDayEnd.setHours(23, 59, 59, 999);
+
+  const upcomingThreeDays = events
+    .filter((event) => {
+      if (!event.startTime) return false;
+      const eventStart = new Date(event.startTime);
+      return !Number.isNaN(eventStart.getTime()) && eventStart >= todayStart && eventStart <= threeDayEnd;
+    })
+    .sort((a, b) => new Date(a.startTime) - new Date(b.startTime));
+
+  const groupedThreeDayEvents = upcomingThreeDays.reduce((acc, event) => {
+    const eventDate = new Date(event.startTime);
+    const dateKey = eventDate.toDateString();
+    if (!acc[dateKey]) {
+      acc[dateKey] = {
+        label: eventDate.toLocaleDateString('default', {
+          weekday: 'long',
+          month: 'short',
+          day: 'numeric'
+        }),
+        events: []
+      };
+    }
+    acc[dateKey].events.push(event);
+    return acc;
+  }, {});
+
+  const highCount = upcomingThreeDays.filter((event) => event.priority === 'HIGH').length;
+  const mediumCount = upcomingThreeDays.filter((event) => event.priority === 'MEDIUM').length;
+  const lowCount = upcomingThreeDays.filter((event) => event.priority === 'LOW').length;
+
+  const getPriorityToken = (priority) => priorityStyles[priority] || priorityStyles.LOW;
+
+  useEffect(() => {
+    if (!socialStorageKey) {
+      setFriends([]);
+      setFriendRequests([]);
+      return;
+    }
+
+    try {
+      const savedSocial = localStorage.getItem(socialStorageKey);
+      if (!savedSocial) {
+        setFriends([]);
+        setFriendRequests([]);
+        return;
+      }
+
+      const parsedSocial = JSON.parse(savedSocial);
+      setFriends(Array.isArray(parsedSocial.friends) ? parsedSocial.friends : []);
+      setFriendRequests(Array.isArray(parsedSocial.friendRequests) ? parsedSocial.friendRequests : []);
+    } catch (error) {
+      console.error('Failed to load social data:', error);
+      setFriends([]);
+      setFriendRequests([]);
+    }
+  }, [socialStorageKey]);
+
+  useEffect(() => {
+    if (!socialStorageKey) return;
+
+    localStorage.setItem(
+      socialStorageKey,
+      JSON.stringify({
+        friends,
+        friendRequests,
+      })
+    );
+  }, [socialStorageKey, friends, friendRequests]);
+
+  const handleFriendSearch = async (query) => {
+    setFriendSearchQuery(query);
+
+    if (!query.trim() || !currentUser?.id) {
+      setFriendSearchResults([]);
+      return;
+    }
+
+    setIsFriendSearching(true);
+    try {
+      const response = await fetch(
+        `http://localhost:8080/users/search?query=${encodeURIComponent(query)}&excludeUserId=${currentUser.id}`
+      );
+
+      if (!response.ok) {
+        setFriendSearchResults([]);
+        return;
+      }
+
+      const users = await response.json();
+      const friendIds = new Set(friends.map((friend) => String(friend.id)));
+      const requestIds = new Set(friendRequests.map((request) => String(request.id)));
+
+      const filteredUsers = users.filter(
+        (user) => !friendIds.has(String(user.id)) && !requestIds.has(String(user.id))
+      );
+
+      setFriendSearchResults(filteredUsers);
+    } catch (error) {
+      console.error('Failed to search users for friends:', error);
+      setFriendSearchResults([]);
+    } finally {
+      setIsFriendSearching(false);
+    }
+  };
+
+  const sendFriendRequest = (user) => {
+    if (!user?.id) return;
+
+    const alreadyFriend = friends.some((friend) => String(friend.id) === String(user.id));
+    const requestExists = friendRequests.some((request) => String(request.id) === String(user.id));
+    if (alreadyFriend || requestExists) return;
+
+    setFriendRequests((previous) => [...previous, user]);
+    setFriendSearchResults((previous) => previous.filter((candidate) => String(candidate.id) !== String(user.id)));
+  };
+
+  const approveFriendRequest = (userId) => {
+    const userToApprove = friendRequests.find((request) => String(request.id) === String(userId));
+    if (!userToApprove) return;
+
+    setFriends((previous) => {
+      const exists = previous.some((friend) => String(friend.id) === String(userId));
+      return exists ? previous : [...previous, userToApprove];
+    });
+
+    setFriendRequests((previous) => previous.filter((request) => String(request.id) !== String(userId)));
+  };
+
+  const removeFriend = (userId) => {
+    setFriends((previous) => previous.filter((friend) => String(friend.id) !== String(userId)));
+  };
+
+  const handleProfileImageChange = (event) => {
+    const selectedFile = event.target.files?.[0];
+    if (!selectedFile || !onUserUpdated) return;
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        onUserUpdated({ profileImage: reader.result });
+      }
+    };
+    reader.readAsDataURL(selectedFile);
+  };
 
   // 1. User clicks the DAY -> Opens the List
   const handleDayBoxClick = (eventsForThisDay, dayDate) => {
@@ -124,21 +298,36 @@ function CalendarGrid({ events, viewMode, setViewMode, onEventDeleted }) {
     }
   };
 
+  const dashboardHeaderText = `Next 3 Days • ${todayStart.toLocaleDateString('default', { month: 'short', day: 'numeric' })} - ${threeDayEnd.toLocaleDateString('default', { month: 'short', day: 'numeric' })}`;
+  const isDashboardView = activeView === 'dashboard';
+
   return (
     <div className="flex flex-col flex-grow relative bg-slate-950 text-white">
 
       {/* HEADER */}
       <div className="px-6 pt-5 pb-4 flex justify-between items-center">
         <div className="flex items-center gap-2">
-          <button onClick={handlePrev} className="w-9 h-9 rounded-xl flex items-center justify-center bg-slate-800/80 hover:bg-slate-700 border border-slate-700/50 transition-all text-slate-400 hover:text-white hover:scale-105 active:scale-95">
+          <button
+            onClick={handlePrev}
+            disabled={isDashboardView}
+            className={`w-9 h-9 rounded-xl flex items-center justify-center border border-slate-700/50 transition-all ${isDashboardView ? 'bg-slate-800/40 text-slate-600 cursor-not-allowed' : 'bg-slate-800/80 hover:bg-slate-700 text-slate-400 hover:text-white hover:scale-105 active:scale-95'}`}
+          >
             <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
           </button>
-          <h2 className="text-lg font-bold text-white select-none px-3 mx-3 min-w-[230px] text-center tracking-tight">{headerText}</h2>
-          <button onClick={handleNext} className="w-9 h-9 rounded-xl flex items-center justify-center bg-slate-800/80 hover:bg-slate-700 border border-slate-700/50 transition-all text-slate-400 hover:text-white hover:scale-105 active:scale-95">
+          <h2 className="text-lg font-bold text-white select-none px-3 mx-3 min-w-[230px] text-center tracking-tight">{activeView === 'dashboard' ? dashboardHeaderText : headerText}</h2>
+          <button
+            onClick={handleNext}
+            disabled={isDashboardView}
+            className={`w-9 h-9 rounded-xl flex items-center justify-center border border-slate-700/50 transition-all ${isDashboardView ? 'bg-slate-800/40 text-slate-600 cursor-not-allowed' : 'bg-slate-800/80 hover:bg-slate-700 text-slate-400 hover:text-white hover:scale-105 active:scale-95'}`}
+          >
             <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
           </button>
         </div>
         <div className="flex bg-slate-800/60 rounded-xl p-1 gap-1 border border-slate-700/40">
+          <button
+            onClick={() => setActiveView('dashboard')}
+            className={`px-5 py-1.5 rounded-lg text-sm font-semibold transition-all ${activeView === 'dashboard' ? 'bg-indigo-500 text-white shadow-lg shadow-indigo-500/25' : 'text-slate-400 hover:text-white'}`}
+          >Dashboard</button>
           <button
             onClick={() => setActiveView('month')}
             className={`px-5 py-1.5 rounded-lg text-sm font-semibold transition-all ${activeView === 'month' ? 'bg-indigo-500 text-white shadow-lg shadow-indigo-500/25' : 'text-slate-400 hover:text-white'}`}
@@ -149,6 +338,185 @@ function CalendarGrid({ events, viewMode, setViewMode, onEventDeleted }) {
           >Weekly View</button>
         </div>
       </div>
+
+      {/* ========== DASHBOARD VIEW ========== */}
+      {activeView === 'dashboard' && (
+        <div className="px-6 pb-6 space-y-4 overflow-y-auto">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+            <div className="rounded-2xl border border-slate-700/50 bg-slate-900/70 p-4">
+              <p className="text-[11px] font-bold tracking-widest text-slate-500 uppercase">Total Planned</p>
+              <p className="mt-2 text-2xl font-bold text-white">{upcomingThreeDays.length}</p>
+              <p className="text-xs text-slate-400 mt-1">Events in next 3 days</p>
+            </div>
+            <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-4">
+              <p className="text-[11px] font-bold tracking-widest text-rose-300 uppercase">High Priority</p>
+              <p className="mt-2 text-2xl font-bold text-rose-300">{highCount}</p>
+            </div>
+            <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4">
+              <p className="text-[11px] font-bold tracking-widest text-amber-300 uppercase">Medium Priority</p>
+              <p className="mt-2 text-2xl font-bold text-amber-300">{mediumCount}</p>
+            </div>
+            <div className="rounded-2xl border border-sky-500/30 bg-sky-500/10 p-4">
+              <p className="text-[11px] font-bold tracking-widest text-sky-300 uppercase">Low Priority</p>
+              <p className="mt-2 text-2xl font-bold text-sky-300">{lowCount}</p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
+            <div className="xl:col-span-2 rounded-2xl border border-slate-700/50 bg-slate-900/70 overflow-hidden">
+              <div className="px-4 py-3 border-b border-slate-700/50 flex items-center justify-between">
+                <h3 className="text-sm font-bold tracking-wide text-white">3-Day Planning Summary</h3>
+                <span className="text-xs text-slate-400">Priority colors: High, Medium, Low</span>
+              </div>
+
+              {Object.keys(groupedThreeDayEvents).length === 0 ? (
+                <div className="p-6 text-center text-slate-400 text-sm">No events planned for the next 3 days.</div>
+              ) : (
+                <div className="divide-y divide-slate-700/40">
+                  {Object.entries(groupedThreeDayEvents).map(([dateKey, dayGroup]) => (
+                    <div key={dateKey} className="p-4">
+                      <p className="text-xs font-bold tracking-widest uppercase text-indigo-300 mb-3">{dayGroup.label}</p>
+                      <div className="space-y-2">
+                        {dayGroup.events.map((event) => {
+                          const token = getPriorityToken(event.priority);
+                          const eventStart = new Date(event.startTime);
+                          const eventEnd = event.endTime ? new Date(event.endTime) : null;
+                          return (
+                            <div
+                              key={event.id}
+                              className={`rounded-xl border border-slate-700/60 border-l-[3px] px-3 py-2 ${token.card}`}
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <span className={`w-2 h-2 rounded-full flex-shrink-0 ${token.dot}`} />
+                                  <p className="text-sm font-semibold text-white truncate">{event.title}</p>
+                                </div>
+                                <span className={`text-[10px] font-bold px-2 py-1 rounded-full border ${token.badge}`}>
+                                  {event.priority || 'LOW'}
+                                </span>
+                              </div>
+                              <p className="text-xs text-slate-400 mt-1">
+                                {eventStart.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true })}
+                                {eventEnd && ` - ${eventEnd.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true })}`}
+                              </p>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-4">
+              <div className="rounded-2xl border border-slate-700/50 bg-slate-900/70 p-4">
+                <h3 className="text-sm font-bold text-white">Mini Profile</h3>
+                <div className="mt-3 flex items-center gap-3">
+                  <div className="w-14 h-14 rounded-full bg-indigo-600 overflow-hidden border border-indigo-400/40 flex items-center justify-center">
+                    {currentUser?.profileImage ? (
+                      <img src={currentUser.profileImage} alt={currentUser?.name || 'User'} className="w-full h-full object-cover" />
+                    ) : (
+                      <span className="text-white font-bold text-lg">{currentUser?.name?.charAt(0)?.toUpperCase() || 'U'}</span>
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-white truncate">{currentUser?.name || 'User'}</p>
+                    <p className="text-xs text-slate-400 truncate">{currentUser?.email || 'No email'}</p>
+                  </div>
+                </div>
+                <p className="text-xs text-slate-400 mt-3">Friends: {friends.length} • Pending requests: {friendRequests.length}</p>
+                <label className="mt-3 inline-flex items-center gap-2 text-xs font-semibold text-indigo-300 cursor-pointer hover:text-indigo-200">
+                  <input type="file" accept="image/*" className="hidden" onChange={handleProfileImageChange} />
+                  Change profile photo
+                </label>
+              </div>
+
+              <div className="rounded-2xl border border-slate-700/50 bg-slate-900/70 p-4">
+                <h3 className="text-sm font-bold text-white">Add Friends</h3>
+                <input
+                  type="text"
+                  value={friendSearchQuery}
+                  onChange={(event) => handleFriendSearch(event.target.value)}
+                  placeholder="Search by name or email"
+                  className="mt-3 w-full border border-slate-700 rounded-xl px-3 py-2 text-sm text-white bg-slate-800 focus:ring-2 focus:ring-indigo-500 focus:border-transparent focus:outline-none placeholder-slate-500"
+                />
+                <div className="mt-3 space-y-2 max-h-44 overflow-y-auto">
+                  {isFriendSearching && <p className="text-xs text-slate-400">Searching users...</p>}
+                  {!isFriendSearching && friendSearchQuery.trim() && friendSearchResults.length === 0 && (
+                    <p className="text-xs text-slate-400">No users found for friend requests.</p>
+                  )}
+                  {!isFriendSearching && friendSearchResults.map((user) => (
+                    <div key={`search-user-${user.id}`} className="rounded-xl border border-slate-700/60 bg-slate-800/70 p-2.5 flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-sm text-white font-medium truncate">{user.name}</p>
+                        <p className="text-xs text-slate-400 truncate">{user.email}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => sendFriendRequest(user)}
+                        className="text-[11px] font-semibold px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white"
+                      >
+                        Request
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-slate-700/50 bg-slate-900/70 p-4">
+                <h3 className="text-sm font-bold text-white">Friend Requests</h3>
+                <div className="mt-3 space-y-2 max-h-32 overflow-y-auto">
+                  {friendRequests.length === 0 ? (
+                    <p className="text-xs text-slate-400">No pending friend requests.</p>
+                  ) : (
+                    friendRequests.map((requestUser) => (
+                      <div key={`request-${requestUser.id}`} className="rounded-xl border border-slate-700/60 bg-slate-800/70 p-2.5 flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="text-sm text-white font-medium truncate">{requestUser.name}</p>
+                          <p className="text-xs text-slate-400 truncate">{requestUser.email}</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => approveFriendRequest(requestUser.id)}
+                          className="text-[11px] font-semibold px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white"
+                        >
+                          Add
+                        </button>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-slate-700/50 bg-slate-900/70 p-4">
+                <h3 className="text-sm font-bold text-white">Friends</h3>
+                <div className="mt-3 space-y-2 max-h-36 overflow-y-auto">
+                  {friends.length === 0 ? (
+                    <p className="text-xs text-slate-400">No friends added yet.</p>
+                  ) : (
+                    friends.map((friend) => (
+                      <div key={`friend-${friend.id}`} className="rounded-xl border border-slate-700/60 bg-slate-800/70 p-2.5 flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="text-sm text-white font-medium truncate">{friend.name}</p>
+                          <p className="text-xs text-slate-400 truncate">{friend.email}</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => removeFriend(friend.id)}
+                          className="text-[11px] font-semibold px-2.5 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ========== WEEK VIEW ========== */}
       {activeView === 'week' && (
