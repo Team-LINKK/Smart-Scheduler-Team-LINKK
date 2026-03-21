@@ -419,23 +419,49 @@ function App() {
               Sign Out
             </button>
             
-            <div className="w-9 h-9 rounded-full bg-indigo-600 flex items-center justify-center text-white text-sm font-bold">
-              {currentUser?.name?.charAt(0)?.toUpperCase() || 'U'}
+            <div className="w-9 h-9 rounded-full bg-indigo-600 flex items-center justify-center text-white text-sm font-bold overflow-hidden border border-indigo-400/30">
+              {currentUser?.profileImage ? (
+                <img
+                  src={currentUser.profileImage}
+                  alt={currentUser?.name || 'User'}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <span>{currentUser?.name?.charAt(0)?.toUpperCase() || 'U'}</span>
+              )}
             </div>
           </div>
         </div>
 
         {/* Calendar Grid */}
-        <CalendarGrid 
-          events={events} 
-          viewMode={viewMode} 
-          setViewMode={setViewMode} 
-          onEventDeleted={() => fetchEvents(currentUser)} 
+        <CalendarGrid
+          currentUser={currentUser}
+          events={events}
+          viewMode={viewMode}
+          setViewMode={setViewMode}
+          onUserUpdated={handleUserUpdated}
+          onEventDeleted={() => fetchEvents(currentUser)}
         />
 
-        <Sidebar currentUser={currentUser} isSidebarOpen={isSidebarOpen} setIsSidebarOpen={setIsSidebarOpen} onEventSaved={() => fetchEvents(currentUser)} requestedUser={selectedRequestUser} onRequestHandled={() => setSelectedRequestUser(null)} />
+        {/* Sidebar */}
+        <Sidebar
+          currentUser={currentUser}
+          isSidebarOpen={isSidebarOpen}
+          setIsSidebarOpen={setIsSidebarOpen}
+          onEventSaved={() => fetchEvents(currentUser)}
+          requestedUser={selectedRequestUser}
+          onRequestHandled={() => setSelectedRequestUser(null)}
+        />
 
-        <ProposeTimeModal isOpen={isProposeModalOpen} onClose={() => setIsProposeModalOpen(false)} userId={currentUser?.id} eventId={selectedEventForProposal?.id} eventTitle={selectedEventForProposal?.title} onSuccess={() => fetchEvents(currentUser)} />
+        {/* Async Negotiation Modal */}
+        <ProposeTimeModal 
+          isOpen={isProposeModalOpen} 
+          onClose={() => setIsProposeModalOpen(false)} 
+          userId={currentUser?.id} 
+          eventId={selectedEventForProposal?.id} 
+          eventTitle={selectedEventForProposal?.title} 
+          onSuccess={() => fetchEvents(currentUser)} 
+        />
       </div>
     </div>
   );
