@@ -169,6 +169,15 @@ function App() {
     setIsNotificationOpen(false); setIsProposeModalOpen(false);
   };
 
+  const handleUserUpdated = (updatedFields) => {
+    setCurrentUser((previousUser) => {
+      if (!previousUser) return previousUser;
+      const nextUser = { ...previousUser, ...updatedFields };
+      localStorage.setItem('smart_calendar_user', JSON.stringify(nextUser));
+      return nextUser;
+    });
+  };
+
   useEffect(() => {
     const savedUser = localStorage.getItem('smart_calendar_user');
     if (savedUser) {
@@ -359,18 +368,57 @@ function App() {
             <button onClick={() => setIsSidebarOpen(true)} className="bg-indigo-600 text-white font-semibold px-4 py-2 rounded-xl hover:bg-indigo-500 transition-colors shadow-lg shadow-indigo-600/20 flex items-center gap-2 text-sm">
               <span className="text-lg leading-none">+</span> Add event
             </button>
-            <button onClick={handleLogout} className="text-slate-400 hover:text-white text-sm font-medium px-3 py-2 rounded-lg hover:bg-slate-800 transition-colors">Sign Out</button>
-            <div className="w-9 h-9 rounded-full bg-indigo-600 flex items-center justify-center text-white text-sm font-bold">
-              {currentUser?.name?.charAt(0)?.toUpperCase() || 'U'}
+            
+            <button
+              onClick={handleLogout}
+              className="text-slate-400 hover:text-white text-sm font-medium px-3 py-2 rounded-lg hover:bg-slate-800 transition-colors"
+            >
+              Sign Out
+            </button>
+            
+            <div className="w-9 h-9 rounded-full bg-indigo-600 flex items-center justify-center text-white text-sm font-bold overflow-hidden border border-indigo-400/30">
+              {currentUser?.profileImage ? (
+                <img
+                  src={currentUser.profileImage}
+                  alt={currentUser?.name || 'User'}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <span>{currentUser?.name?.charAt(0)?.toUpperCase() || 'U'}</span>
+              )}
             </div>
           </div>
         </div>
 
-        <CalendarGrid events={events} viewMode={viewMode} setViewMode={setViewMode} onEventDeleted={() => fetchEvents(currentUser)} />
+{/* Calendar Grid */}
+        <CalendarGrid
+          currentUser={currentUser}
+          events={events}
+          viewMode={viewMode}
+          setViewMode={setViewMode}
+          onUserUpdated={handleUserUpdated}
+          onEventDeleted={() => fetchEvents(currentUser)}
+        />
 
-        <Sidebar currentUser={currentUser} isSidebarOpen={isSidebarOpen} setIsSidebarOpen={setIsSidebarOpen} onEventSaved={() => fetchEvents(currentUser)} requestedUser={selectedRequestUser} onRequestHandled={() => setSelectedRequestUser(null)} />
+        {/* Sidebar */}
+        <Sidebar
+          currentUser={currentUser}
+          isSidebarOpen={isSidebarOpen}
+          setIsSidebarOpen={setIsSidebarOpen}
+          onEventSaved={() => fetchEvents(currentUser)}
+          requestedUser={selectedRequestUser}
+          onRequestHandled={() => setSelectedRequestUser(null)}
+        />
 
-        <ProposeTimeModal isOpen={isProposeModalOpen} onClose={() => setIsProposeModalOpen(false)} userId={currentUser?.id} eventId={selectedEventForProposal?.id} eventTitle={selectedEventForProposal?.title} onSuccess={() => fetchEvents(currentUser)} />
+        {/* Async Negotiation Modal */}
+        <ProposeTimeModal 
+          isOpen={isProposeModalOpen} 
+          onClose={() => setIsProposeModalOpen(false)} 
+          userId={currentUser?.id} 
+          eventId={selectedEventForProposal?.id} 
+          eventTitle={selectedEventForProposal?.title} 
+          onSuccess={() => fetchEvents(currentUser)} 
+        />n
       </div>
     </div>
   );
