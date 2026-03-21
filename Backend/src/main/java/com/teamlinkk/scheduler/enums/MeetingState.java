@@ -6,6 +6,7 @@ package com.teamlinkk.scheduler.enums;
 public enum MeetingState {
     PENDING,
     CONFIRMED,
+    REJECTED,
     RESCHEDULE_REQUIRED,
     CANCELLED,
     ON_HOLD

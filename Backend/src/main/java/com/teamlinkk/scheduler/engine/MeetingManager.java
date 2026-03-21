@@ -1,5 +1,6 @@
 package com.teamlinkk.scheduler.engine;
 
+import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.ArrayList;
@@ -24,11 +25,6 @@ import com.teamlinkk.scheduler.models.TimeSlot;
 import com.teamlinkk.scheduler.models.User;
 import com.teamlinkk.scheduler.exception.ScheduleConflictException;
 
-/**
- * Core scheduling engine.
- * Encapsulates business logic related to availability, smart conflict handling,
- * and multi-user meeting invitations.
- */
 @Service
 public class MeetingManager {
 
@@ -42,37 +38,18 @@ public class MeetingManager {
         this.participantRepository = participantRepository;
     }
 
-    /**
-     * Checks if the given user is available for the specified time slot.
-     */
     public boolean checkAvailability(@NonNull User user, @NonNull TimeSlot timeSlot) {
-        boolean hasOverlap = eventRepository.existsOverlappingEvent(
-                user.getId(),
-                timeSlot.getStart(),
-                timeSlot.getEnd()
-        );
-        return !hasOverlap;
+        return !eventRepository.existsOverlappingEvent(user.getId(), timeSlot.getStart(), timeSlot.getEnd());
     }
 
-    /**
-     * Step 1:
-     * Validate whether event can be saved directly, rejected, or needs confirmation to replace.
-     */
     @SuppressWarnings("null")
     public Map<String, Object> validateEvent(@NonNull Event event) {
         User organizer = userRepository.findById(event.getOrganizer().getId())
                 .orElseThrow(() -> new IllegalArgumentException("Organizer not found"));
 
         event.setOrganizer(organizer);
-
         TimeSlot slot = new TimeSlot(event.getStartTime(), event.getEndTime());
-
-        List<Event> conflictingEvents = eventRepository.findOverlappingEvents(
-                organizer.getId(),
-                slot.getStart(),
-                slot.getEnd()
-        );
-
+        List<Event> conflictingEvents = eventRepository.findOverlappingEvents(organizer.getId(), slot.getStart(), slot.getEnd());
         Map<String, Object> response = new HashMap<>();
 
         if (conflictingEvents.isEmpty()) {
@@ -82,7 +59,6 @@ public class MeetingManager {
         }
 
         Event conflictingEvent = conflictingEvents.get(0);
-
         int comparison = comparePriority(event.getPriority(), conflictingEvent.getPriority());
 
         if (comparison > 0) {
@@ -104,80 +80,56 @@ public class MeetingManager {
         return response;
     }
 
-    /**
-     * Step 2:
-     * Save event directly when no conflict exists.
-     */
     @Transactional 
     @SuppressWarnings("null")
     public Event addEvent(Event event) {
         User organizer = userRepository.findById(event.getOrganizer().getId())
                 .orElseThrow(() -> new IllegalArgumentException("Organizer not found"));
         event.setOrganizer(organizer);
-
         event.setStatus(MeetingState.PENDING);
 
-        // --- THE FIX: Rescue ALL transient data before the JPA save clears it ---
         boolean rescuedPrioritized = event.isPrioritized(); 
         List<String> rescuedNormalEmails = event.getGuestEmails();
         List<String> rescuedMandatoryEmails = event.getMandatoryGuestEmails();
 
-        // Save the event to the database (this generates the ID needed for participants)
         Event savedEvent = eventRepository.save(event);
 
-        // --- THE FIX: Put the rescued data BACK into the saved object ---
         savedEvent.setPrioritized(rescuedPrioritized); 
         savedEvent.setGuestEmails(rescuedNormalEmails);
         savedEvent.setMandatoryGuestEmails(rescuedMandatoryEmails);
 
-        // Now process the invitations using the restored lists
         processGuestInvitations(savedEvent);
 
         return savedEvent;
     }
 
-    /**
-     * Step 3:
-     * After user confirms, remove lower-priority overlapping event(s) and save new event.
-     */
     @Transactional 
     @SuppressWarnings("null")
     public Event confirmAndReplace(@NonNull Event event) {
         User organizer = userRepository.findById(event.getOrganizer().getId())
                 .orElseThrow(() -> new IllegalArgumentException("Organizer not found"));
-
         event.setOrganizer(organizer);
 
         TimeSlot slot = new TimeSlot(event.getStartTime(), event.getEndTime());
-
-        List<Event> conflictingEvents = eventRepository.findOverlappingEvents(
-                organizer.getId(),
-                slot.getStart(),
-                slot.getEnd()
-        );
+        List<Event> conflictingEvents = eventRepository.findOverlappingEvents(organizer.getId(), slot.getStart(), slot.getEnd());
 
         for (Event existingEvent : conflictingEvents) {
             int comparison = comparePriority(event.getPriority(), existingEvent.getPriority());
-
             if (comparison > 0) {
                 eventRepository.delete(existingEvent);
             } else {
-                throw new ScheduleConflictException(
-                        "Replacement failed because an existing event has equal or higher priority."
-                );
+                throw new ScheduleConflictException("Replacement failed because an existing event has equal or higher priority.");
             }
         }
 
         event.setStatus(MeetingState.PENDING);
 
-        // --- THE FIX: Rescue all transient data before saving ---
         boolean rescuedPrioritized = event.isPrioritized();
         List<String> rescuedNormalEmails = event.getGuestEmails();
         List<String> rescuedMandatoryEmails = event.getMandatoryGuestEmails();
 
         Event savedEvent = eventRepository.save(event);
         
-        // --- THE FIX: Restore the data so processGuestInvitations can see it ---
         savedEvent.setPrioritized(rescuedPrioritized);
         savedEvent.setGuestEmails(rescuedNormalEmails);
         savedEvent.setMandatoryGuestEmails(rescuedMandatoryEmails);
@@ -187,13 +139,7 @@ public class MeetingManager {
         return savedEvent;
     }
 
-    /**
-     * Helper Method: Iterates through the transient guest email list provided by the client payload 
-     * and generates the corresponding EventParticipant database records.
-     */
     private void processGuestInvitations(Event savedEvent) {
-        
-        // --- 1. PROCESS MANDATORY GUESTS (VIPs) ---
         if (savedEvent.isPrioritized() && savedEvent.getMandatoryGuestEmails() != null) {
             for (String email : savedEvent.getMandatoryGuestEmails()) {
                 String normalizedIdentifier = email == null ? "" : email.trim().toLowerCase();
@@ -206,15 +152,14 @@ public class MeetingManager {
                     invitation.setUser(guest);
                     invitation.setEventPriority(savedEvent.getPriority());
                     invitation.setUserPriority(Priority.MEDIUM); 
-                    invitation.setResponseState(MeetingState.PENDING); // VIPs are notified immediately
-                    invitation.setMandatory(true); // Tag as VIP
+                    invitation.setResponseState(MeetingState.PENDING);
+                    invitation.setMandatory(true); 
 
                     participantRepository.save(invitation);
                 }
             }
         }
 
-        // --- 2. PROCESS NORMAL GUESTS ---
         if (savedEvent.getGuestEmails() != null) {
             for (String email : savedEvent.getGuestEmails()) {
                 String normalizedIdentifier = email == null ? "" : email.trim().toLowerCase();
@@ -229,7 +174,6 @@ public class MeetingManager {
                     invitation.setUserPriority(Priority.MEDIUM);
                     invitation.setMandatory(false); 
 
-                    // If Prioritization is ON and there ARE Mandatory guests, these normals go ON HOLD
                     if (savedEvent.isPrioritized() && savedEvent.getMandatoryGuestEmails() != null && !savedEvent.getMandatoryGuestEmails().isEmpty()) {
                         invitation.setResponseState(MeetingState.ON_HOLD);
                     } else {
@@ -242,67 +186,122 @@ public class MeetingManager {
         }
     }
 
-    /**
-     * Updates the response state (CONFIRMED or REJECTED) for a specific guest's invitation.
-     * If all mandatory guests confirm, it releases ON_HOLD guests to PENDING.
-     */
+    // =========================================================================
+    // THE NEGOTIATION ENGINE: BULLETPROOF FIX
+    // =========================================================================
+
     @Transactional
     public void respondToInvitation(Long userId, Long eventId, String responseStr) {
         MeetingState newState = MeetingState.valueOf(responseStr.toUpperCase());
 
-        // 1. Find the specific invitation
         EventParticipant invitation = participantRepository.findByUserIdAndEventId(userId, eventId)
                 .orElseThrow(() -> new IllegalArgumentException("Invitation not found."));
 
-        // 2. Update the state
         invitation.setResponseState(newState);
         participantRepository.save(invitation);
 
-        // 3. TRIGGER LOGIC: If a mandatory guest just confirmed, check the others
+        // Fetch the REAL event directly to bypass proxy issues
+        Event realEvent = eventRepository.findById(eventId)
+                .orElseThrow(() -> new IllegalArgumentException("Event not found."));
+
+        if (newState == MeetingState.REJECTED) {
+            // Force the entire event to cancel
+            realEvent.setStatus(MeetingState.CANCELLED);
+            eventRepository.save(realEvent);
+
+            // Update all OTHER guests so they trigger the Red Alert in their UI
+            List<EventParticipant> allParticipants = participantRepository.findByEventId(eventId);
+            for (EventParticipant p : allParticipants) {
+                if (p.getId() != invitation.getId()) {
+                    p.setResponseState(MeetingState.CANCELLED);
+                    participantRepository.save(p);
+                }
+            }
+        } else if (newState == MeetingState.CONFIRMED) {
+            realEvent.setStatus(MeetingState.CONFIRMED);
+            eventRepository.save(realEvent);
+        }
+
         if (invitation.isMandatory() && newState == MeetingState.CONFIRMED) {
             checkAndReleaseOnHoldGuests(eventId);
         }
     }
 
-    /**
-     * Helper: Checks if all mandatory guests for an event are CONFIRMED.
-     * If they are, it moves all ON_HOLD guests to PENDING.
-     */
+    @Transactional
+    public void proposeNewTime(Long userId, Long eventId, LocalDateTime newStart, LocalDateTime newEnd) {
+        EventParticipant invitation = participantRepository.findByUserIdAndEventId(userId, eventId)
+                .orElseThrow(() -> new IllegalArgumentException("Invitation not found for counter-proposal."));
+
+        invitation.setProposedStartTime(newStart);
+        invitation.setProposedEndTime(newEnd);
+        invitation.setResponseState(MeetingState.RESCHEDULE_REQUIRED);
+        
+        participantRepository.save(invitation);
+    }
+
+    @Transactional
+    public void acceptCounterProposal(Long organizerId, Long eventId, Long guestId) {
+        Event event = eventRepository.findById(eventId)
+                .orElseThrow(() -> new IllegalArgumentException("Event not found."));
+
+        if (event.getOrganizer().getId() != organizerId) {
+            throw new IllegalArgumentException("Only the organizer can approve a time change.");
+        }
+
+        EventParticipant invitation = participantRepository.findByUserIdAndEventId(guestId, eventId)
+                .orElseThrow(() -> new IllegalArgumentException("Invitation bridge not found."));
+
+        if (invitation.getResponseState() != MeetingState.RESCHEDULE_REQUIRED) {
+            throw new IllegalArgumentException("This guest has not proposed a new time.");
+        }
+
+        event.setStartTime(invitation.getProposedStartTime());
+        event.setEndTime(invitation.getProposedEndTime());
+        event.setStatus(MeetingState.CONFIRMED);
+        eventRepository.save(event);
+
+        invitation.setProposedStartTime(null);
+        invitation.setProposedEndTime(null);
+        invitation.setResponseState(MeetingState.CONFIRMED);
+        participantRepository.save(invitation);
+
+        if (invitation.isMandatory()) {
+            checkAndReleaseOnHoldGuests(eventId);
+        }
+    }
+
     private void checkAndReleaseOnHoldGuests(Long eventId) {
-        // Fetch all participants for this specific event
         List<EventParticipant> allParticipants = participantRepository.findByEventId(eventId);
 
-        // Check if there are any mandatory guests who HAVEN'T confirmed yet
         boolean allMandatoryConfirmed = allParticipants.stream()
                 .filter(EventParticipant::isMandatory)
                 .allMatch(p -> p.getResponseState() == MeetingState.CONFIRMED);
 
-        // If everyone mandatory is on board, release the "Normal" guests
         if (allMandatoryConfirmed) {
             for (EventParticipant p : allParticipants) {
                 if (p.getResponseState() == MeetingState.ON_HOLD) {
                     p.setResponseState(MeetingState.PENDING);
                     participantRepository.save(p);
-                    // Note: Here is where you'd typically trigger an email/notification 
-                    // to the normal guest saying "The meeting is now active for you!"
                 }
             }
         }
     }
 
-    /**
-     * Cancels a meeting by its ID.
-     */
-    @SuppressWarnings("null")
+    @Transactional
     public void cancelMeeting(long id) {
         Event event = eventRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Meeting with ID " + id + " not found"));
-        eventRepository.delete(event);
+        
+        event.setStatus(MeetingState.CANCELLED);
+        eventRepository.save(event);
+
+        List<EventParticipant> participants = participantRepository.findByEventId(id);
+        for (EventParticipant p : participants) {
+            p.setResponseState(MeetingState.CANCELLED);
+            participantRepository.save(p);
+        }
     }
 
-    /**
-     * Generates a smart suggestion when a new event conflicts with an existing event.
-     */
     public String generateSmartSuggestion(@NonNull Event existingEvent, @NonNull Event newRequest) {
         Priority existingPriority = existingEvent.getPriority();
         Priority newPriority = newRequest.getPriority();
@@ -326,7 +325,6 @@ public class MeetingManager {
         if (p1 == null && p2 == null) return 0;
         if (p1 == null) return -1;
         if (p2 == null) return 1;
-
         return Integer.compare(getPriorityValue(p1), getPriorityValue(p2));
     }
 

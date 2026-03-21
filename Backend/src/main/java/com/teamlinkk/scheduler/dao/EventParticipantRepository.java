@@ -7,7 +7,6 @@ import org.springframework.stereotype.Repository;
 import java.util.List;
 import java.util.Optional; 
 
-
 @Repository
 public interface EventParticipantRepository extends JpaRepository<EventParticipant, Long> {
     List<EventParticipant> findByUserIdAndResponseState(Long userId, MeetingState state);
@@ -15,4 +14,7 @@ public interface EventParticipantRepository extends JpaRepository<EventParticipa
     List<EventParticipant> findByEventId(Long eventId);
     
     Optional<EventParticipant> findByUserIdAndEventId(Long userId, Long eventId);
+
+    // --- NEW: Queries to find Alerts ---
+    List<EventParticipant> findByEvent_Organizer_IdAndResponseState(Long organizerId, MeetingState state);
 }
