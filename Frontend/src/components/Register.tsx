@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { CalendarPlus2, Sparkles } from 'lucide-react';
+import { TypewriterEffectSmooth } from '@/components/ui/typewriter-effect';
 
 interface RegisterProps {
   onRegister: (user: Record<string, unknown>) => void;
@@ -11,6 +13,16 @@ function Register({ onRegister, onBackToLogin }: RegisterProps) {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+
+  const heroWords = [
+    { text: 'Build', className: 'text-white' },
+    { text: 'Your', className: 'text-indigo-100' },
+    { text: 'Own', className: 'text-violet-100' },
+    {
+      text: 'Time',
+      className: 'bg-gradient-to-r from-cyan-300 via-indigo-100 to-fuchsia-200 bg-clip-text text-transparent',
+    },
+  ];
 
   const handleRegister = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -30,15 +42,14 @@ function Register({ onRegister, onBackToLogin }: RegisterProps) {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          name: name,
-          email: email,
-          password: password,
+          name,
+          email,
+          password,
         }),
       });
 
       if (response.ok) {
         const data = await response.json();
-        // Successfully registered, now log in automatically
         localStorage.setItem('smart_calendar_user', JSON.stringify(data));
         onRegister(data);
       } else {
@@ -54,64 +65,77 @@ function Register({ onRegister, onBackToLogin }: RegisterProps) {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-950/40">
-      <div className="flex w-[820px] min-h-[520px] rounded-3xl overflow-hidden shadow-2xl">
-        {/* Left panel */}
-        <div className="hidden md:flex w-1/2 bg-gradient-to-br from-indigo-600 to-purple-700 flex-col items-center justify-center p-10 text-white relative">
-          <div className="absolute inset-0 opacity-10">
-            <div className="absolute top-8 left-8 w-32 h-32 border-2 border-white rounded-full" />
-            <div className="absolute bottom-12 right-6 w-24 h-24 border-2 border-white rounded-full" />
-            <div className="absolute top-1/2 left-1/3 w-16 h-16 border-2 border-white rounded-full" />
+    <div className="flex min-h-screen items-center justify-center bg-slate-950/40">
+      <div className="flex min-h-[520px] w-[820px] overflow-hidden rounded-3xl shadow-2xl">
+        <div className="relative hidden w-1/2 flex-col items-center justify-center bg-gradient-to-br from-slate-900 via-indigo-700 to-violet-700 p-10 text-white md:flex">
+          <div className="absolute inset-0 opacity-20">
+            <div className="absolute left-8 top-8 h-32 w-32 rounded-full border border-white/30" />
+            <div className="absolute bottom-12 right-6 h-24 w-24 rounded-full border border-cyan-200/40" />
+            <div className="absolute left-1/3 top-1/2 h-16 w-16 rounded-full border border-fuchsia-200/30" />
+            <div className="absolute inset-x-10 bottom-10 h-32 rounded-full bg-fuchsia-300/10 blur-3xl" />
           </div>
-          <svg className="w-20 h-20 mb-6 drop-shadow-lg" fill="currentColor" viewBox="0 0 24 24">
-            <path d="M15 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm-9-2V7H4v3H1v2h3v3h2v-3h3v-2H6zm9 4c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" />
-          </svg>
-          <h2 className="text-3xl font-extrabold tracking-tight mb-3">Join Us</h2>
-          <p className="text-indigo-200 text-center text-sm leading-relaxed">
-            Create your account and start organising your schedule, meetings, and agenda today.
-          </p>
+
+          <div className="relative z-10 flex max-w-sm flex-col items-center text-center">
+            <div className="mb-6 flex h-20 w-20 items-center justify-center rounded-3xl border border-white/15 bg-white/10 shadow-xl backdrop-blur-xl">
+              <CalendarPlus2 className="h-10 w-10 text-cyan-200" />
+            </div>
+            <div className="mb-4 rounded-full border border-white/15 bg-white/10 px-4 py-1.5 text-[11px] font-semibold uppercase tracking-[0.28em] text-cyan-100 backdrop-blur-md">
+              Join Smart Calendar
+            </div>
+            <TypewriterEffectSmooth
+              words={heroWords}
+              className="my-2 justify-center scale-90"
+              cursorClassName="bg-cyan-300"
+            />
+            <p className="mt-2 text-sm leading-relaxed text-indigo-100/90">
+              Create your account and start shaping a schedule that feels clear, collaborative, and easy to trust.
+            </p>
+            <div className="mt-6 flex items-center gap-2 rounded-2xl border border-white/10 bg-white/8 px-4 py-3 text-sm text-slate-100 backdrop-blur-md">
+              <Sparkles className="h-4 w-4 text-cyan-200" />
+              <span>Build Your Own Time</span>
+            </div>
+          </div>
         </div>
 
-        {/* Right panel – form */}
         <form
           onSubmit={handleRegister}
-          className="w-full md:w-1/2 bg-white flex flex-col justify-center px-10 py-12"
+          className="flex w-full flex-col justify-center bg-white px-10 py-12 md:w-1/2"
         >
-          <h1 className="text-2xl font-extrabold text-gray-800 mb-1">Create Account</h1>
-          <p className="text-gray-400 text-sm mb-8">Fill in your details to get started</p>
+          <h1 className="mb-1 text-2xl font-extrabold text-gray-800">Create Account</h1>
+          <p className="mb-8 text-sm text-gray-400">Fill in your details to get started</p>
 
-          <label className="text-xs font-semibold text-gray-500 mb-1 tracking-wide">USERNAME</label>
+          <label className="mb-1 text-xs font-semibold tracking-wide text-gray-500">USERNAME</label>
           <input
             type="text"
             placeholder="John Doe"
             value={name}
             onChange={(e) => setName(e.target.value)}
             required
-            className="w-full border border-gray-300 rounded-lg px-4 py-3 mb-5 text-gray-700 focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent placeholder-gray-300 transition"
+            className="mb-5 w-full rounded-lg border border-gray-300 px-4 py-3 text-gray-700 transition placeholder-gray-300 focus:border-transparent focus:outline-none focus:ring-2 focus:ring-indigo-400"
           />
 
-          <label className="text-xs font-semibold text-gray-500 mb-1 tracking-wide">EMAIL</label>
+          <label className="mb-1 text-xs font-semibold tracking-wide text-gray-500">EMAIL</label>
           <input
             type="email"
             placeholder="you@example.com"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             required
-            className="w-full border border-gray-300 rounded-lg px-4 py-3 mb-5 text-gray-700 focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent placeholder-gray-300 transition"
+            className="mb-5 w-full rounded-lg border border-gray-300 px-4 py-3 text-gray-700 transition placeholder-gray-300 focus:border-transparent focus:outline-none focus:ring-2 focus:ring-indigo-400"
           />
 
-          <label className="text-xs font-semibold text-gray-500 mb-1 tracking-wide">PASSWORD</label>
+          <label className="mb-1 text-xs font-semibold tracking-wide text-gray-500">PASSWORD</label>
           <input
             type="password"
-            placeholder="••••••••"
+            placeholder="........"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             required
-            className="w-full border border-gray-300 rounded-lg px-4 py-3 mb-6 text-gray-700 focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent placeholder-gray-300 transition"
+            className="mb-6 w-full rounded-lg border border-gray-300 px-4 py-3 text-gray-700 transition placeholder-gray-300 focus:border-transparent focus:outline-none focus:ring-2 focus:ring-indigo-400"
           />
 
           {error && (
-            <div className="w-full mb-5 px-4 py-3 bg-red-50 border-l-4 border-red-500 rounded-r-lg text-red-600 text-sm font-medium">
+            <div className="mb-5 w-full rounded-r-lg border-l-4 border-red-500 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">
               {error}
             </div>
           )}
@@ -119,27 +143,27 @@ function Register({ onRegister, onBackToLogin }: RegisterProps) {
           <button
             type="submit"
             disabled={isLoading}
-            className="w-full bg-indigo-600 text-white font-bold py-3 rounded-lg hover:bg-indigo-700 active:scale-[0.98] transition-all shadow-md disabled:bg-indigo-300 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+            className="flex w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 py-3 font-bold text-white shadow-md transition-all hover:bg-indigo-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-indigo-300"
           >
             {isLoading ? (
               <>
-                <svg className="animate-spin h-5 w-5 text-white" viewBox="0 0 24 24">
+                <svg className="h-5 w-5 animate-spin text-white" viewBox="0 0 24 24">
                   <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
                   <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
                 </svg>
-                Creating Account…
+                Creating Account...
               </>
             ) : (
               'Register'
             )}
           </button>
 
-          <p className="text-center text-sm text-gray-400 mt-6">
+          <p className="mt-6 text-center text-sm text-gray-400">
             Already have an account?{' '}
             <button
               type="button"
               onClick={onBackToLogin}
-              className="text-indigo-600 font-semibold hover:text-indigo-800 transition-colors"
+              className="font-semibold text-indigo-600 transition-colors hover:text-indigo-800"
             >
               Login
             </button>

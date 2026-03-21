@@ -148,6 +148,13 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
 
   const resetForm = () => {
     // ... your existing resets ...
+    setEventTitle('');
+    setEventDescription('');
+    setFromDate('');
+    setFromTime('');
+    setToDate('');
+    setToTime('');
+    setEventPriority('No priority');
     setMeetingType('PERSONAL');
     setGuestEmail('');
     setGuests([]);
@@ -380,38 +387,38 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="rounded-xl border border-slate-700 bg-slate-700/25 p-3">
+            <div className="rounded-3xl border border-white/10 bg-white/5 p-3 shadow-[0_20px_60px_-30px_rgba(99,102,241,0.6)] backdrop-blur-xl">
               <label className="block text-xs font-semibold text-indigo-300 mb-2 uppercase tracking-wide">From</label>
               <DatePicker
                 selected={parseInputDate(fromDate)}
                 onChange={(dateValue: Date | null) => setFromDate(dateValue ? formatDateToInput(dateValue) : '')}
                 dateFormat="yyyy-MM-dd"
                 placeholderText="YYYY-MM-DD"
-                className="date-input w-full border border-slate-600 rounded-lg px-3 py-2.5 text-white bg-slate-800/80 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-transparent focus:outline-none transition mb-2"
+                className="date-input w-full border border-white/10 rounded-2xl px-3 py-2.5 text-white bg-slate-900/60 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-transparent focus:outline-none transition mb-2 backdrop-blur-md"
                 calendarClassName="app-date-picker-popover"
                 popperClassName="app-date-picker-popper"
                 popperPlacement="bottom-start"
                 showPopperArrow={false}
                 required
               />
-              <input required type="time" value={fromTime} onChange={(e) => setFromTime(e.target.value)} className="time-input w-full border border-slate-600 rounded-lg px-3 py-2.5 text-white bg-slate-800/80 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-transparent focus:outline-none transition [color-scheme:dark]" />
+              <input required type="time" value={fromTime} onChange={(e) => setFromTime(e.target.value)} className="time-input w-full border border-white/10 rounded-2xl px-3 py-2.5 text-white bg-slate-900/60 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-transparent focus:outline-none transition [color-scheme:dark] backdrop-blur-md" />
             </div>
 
-            <div className="rounded-xl border border-slate-700 bg-slate-700/25 p-3">
+            <div className="rounded-3xl border border-white/10 bg-white/5 p-3 shadow-[0_20px_60px_-30px_rgba(236,72,153,0.45)] backdrop-blur-xl">
               <label className="block text-xs font-semibold text-indigo-300 mb-2 uppercase tracking-wide">To</label>
               <DatePicker
                 selected={parseInputDate(toDate)}
                 onChange={(dateValue: Date | null) => setToDate(dateValue ? formatDateToInput(dateValue) : '')}
                 dateFormat="yyyy-MM-dd"
                 placeholderText="YYYY-MM-DD"
-                className="date-input w-full border border-slate-600 rounded-lg px-3 py-2.5 text-white bg-slate-800/80 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-transparent focus:outline-none transition mb-2"
+                className="date-input w-full border border-white/10 rounded-2xl px-3 py-2.5 text-white bg-slate-900/60 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-transparent focus:outline-none transition mb-2 backdrop-blur-md"
                 calendarClassName="app-date-picker-popover"
                 popperClassName="app-date-picker-popper"
                 popperPlacement="bottom-start"
                 showPopperArrow={false}
                 required
               />
-              <input required type="time" value={toTime} onChange={(e) => setToTime(e.target.value)} className="time-input w-full border border-slate-600 rounded-lg px-3 py-2.5 text-white bg-slate-800/80 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-transparent focus:outline-none transition [color-scheme:dark]" />
+              <input required type="time" value={toTime} onChange={(e) => setToTime(e.target.value)} className="time-input w-full border border-white/10 rounded-2xl px-3 py-2.5 text-white bg-slate-900/60 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-transparent focus:outline-none transition [color-scheme:dark] backdrop-blur-md" />
             </div>
           </div>
 
