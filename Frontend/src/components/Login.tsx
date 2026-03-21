@@ -1,12 +1,17 @@
 import React, { useState } from 'react';
 
-function Login({ onLogin, onSwitchToRegister }) {
+interface LoginProps {
+  onLogin: (user: Record<string, unknown>) => void;
+  onSwitchToRegister: () => void;
+}
+
+function Login({ onLogin, onSwitchToRegister }: LoginProps) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
-  const handleLogin = async (e) => {
+  const handleLogin = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setError('');
     setIsLoading(true);
@@ -46,7 +51,7 @@ function Login({ onLogin, onSwitchToRegister }) {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-indigo-100 via-purple-50 to-pink-100">
+    <div className="min-h-screen flex items-center justify-center bg-slate-950/40">
       <div className="flex w-[820px] min-h-[520px] rounded-3xl overflow-hidden shadow-2xl">
         {/* Left panel */}
         <div className="hidden md:flex w-1/2 bg-gradient-to-br from-indigo-600 to-purple-700 flex-col items-center justify-center p-10 text-white relative">

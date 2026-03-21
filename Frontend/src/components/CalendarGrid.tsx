@@ -1,18 +1,50 @@
 import React, { useEffect, useState } from 'react';
 
-function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDeleted, onUserUpdated }) {
+interface CalendarUser {
+  id: number | string;
+  name: string;
+  email: string;
+  profileImage?: string;
+}
+
+interface CalendarEvent {
+  id: number | string;
+  title: string;
+  description?: string;
+  startTime?: string;
+  endTime?: string;
+  priority?: 'HIGH' | 'MEDIUM' | 'LOW' | string;
+  organizer?: CalendarUser;
+  _isPendingRequest?: boolean;
+}
+
+interface DayEventGroup {
+  title: string;
+  events: CalendarEvent[];
+}
+
+interface CalendarGridProps {
+  currentUser?: CalendarUser | null;
+  events: CalendarEvent[];
+  viewMode?: string;
+  setViewMode?: (view: string) => void;
+  onEventDeleted?: () => void;
+  onUserUpdated?: (fields: Partial<CalendarUser>) => void;
+}
+
+function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDeleted, onUserUpdated }: CalendarGridProps) {
   
   const [displayDate, setDisplayDate] = useState(new Date());
   
   // Modal states
-  const [selectedDayEvents, setSelectedDayEvents] = useState(null);
-  const [selectedEvent, setSelectedEvent] = useState(null);
+  const [selectedDayEvents, setSelectedDayEvents] = useState<DayEventGroup | null>(null);
+  const [selectedEvent, setSelectedEvent] = useState<CalendarEvent | null>(null);
   const [activeView, setActiveView] = useState('week');
   const [friendSearchQuery, setFriendSearchQuery] = useState('');
-  const [friendSearchResults, setFriendSearchResults] = useState([]);
+  const [friendSearchResults, setFriendSearchResults] = useState<CalendarUser[]>([]);
   const [isFriendSearching, setIsFriendSearching] = useState(false);
-  const [friends, setFriends] = useState([]);
-  const [friendRequests, setFriendRequests] = useState([]);
+  const [friends, setFriends] = useState<CalendarUser[]>([]);
+  const [friendRequests, setFriendRequests] = useState<CalendarUser[]>([]);
 
   const actualToday = new Date();
 
@@ -30,7 +62,7 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
   const daysOfWeek = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
   // ===== Week view calculations =====
-  const getStartOfWeek = (date) => {
+  const getStartOfWeek = (date: Date) => {
     const d = new Date(date);
     const day = d.getDay();
     const diff = d.getDate() - day + (day === 0 ? -6 : 1);
@@ -66,14 +98,14 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
     }
   };
 
-  const formatHour = (h) => {
+  const formatHour = (h: number) => {
     if (h === 0) return '12 AM';
     if (h < 12) return `${h}:00 AM`;
     if (h === 12) return '12:00 PM';
     return `${h - 12}:00 PM`;
   };
 
-  const isSameDay = (d1, d2) =>
+  const isSameDay = (d1: Date, d2: Date) =>
     d1.getDate() === d2.getDate() &&
     d1.getMonth() === d2.getMonth() &&
     d1.getFullYear() === d2.getFullYear();
@@ -118,10 +150,10 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
       const eventStart = new Date(event.startTime);
       return !Number.isNaN(eventStart.getTime()) && eventStart >= todayStart && eventStart <= threeDayEnd;
     })
-    .sort((a, b) => new Date(a.startTime) - new Date(b.startTime));
+    .sort((a, b) => new Date(a.startTime ?? 0).getTime() - new Date(b.startTime ?? 0).getTime());
 
-  const groupedThreeDayEvents = upcomingThreeDays.reduce((acc, event) => {
-    const eventDate = new Date(event.startTime);
+  const groupedThreeDayEvents = upcomingThreeDays.reduce<Record<string, { label: string; events: CalendarEvent[] }>>((acc, event) => {
+    const eventDate = new Date(event.startTime ?? 0);
     const dateKey = eventDate.toDateString();
     if (!acc[dateKey]) {
       acc[dateKey] = {
@@ -141,7 +173,7 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
   const mediumCount = upcomingThreeDays.filter((event) => event.priority === 'MEDIUM').length;
   const lowCount = upcomingThreeDays.filter((event) => event.priority === 'LOW').length;
 
-  const getPriorityToken = (priority) => priorityStyles[priority] || priorityStyles.LOW;
+  const getPriorityToken = (priority: string | undefined) => priorityStyles[priority as keyof typeof priorityStyles] || priorityStyles.LOW;
 
   useEffect(() => {
     if (!socialStorageKey) {
@@ -180,7 +212,7 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
     );
   }, [socialStorageKey, friends, friendRequests]);
 
-  const handleFriendSearch = async (query) => {
+  const handleFriendSearch = async (query: string) => {
     setFriendSearchQuery(query);
 
     if (!query.trim() || !currentUser?.id) {
@@ -199,12 +231,12 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
         return;
       }
 
-      const users = await response.json();
+      const users: CalendarUser[] = await response.json();
       const friendIds = new Set(friends.map((friend) => String(friend.id)));
       const requestIds = new Set(friendRequests.map((request) => String(request.id)));
 
       const filteredUsers = users.filter(
-        (user) => !friendIds.has(String(user.id)) && !requestIds.has(String(user.id))
+        (user: CalendarUser) => !friendIds.has(String(user.id)) && !requestIds.has(String(user.id))
       );
 
       setFriendSearchResults(filteredUsers);
@@ -216,7 +248,7 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
     }
   };
 
-  const sendFriendRequest = (user) => {
+  const sendFriendRequest = (user: CalendarUser) => {
     if (!user?.id) return;
 
     const alreadyFriend = friends.some((friend) => String(friend.id) === String(user.id));
@@ -227,7 +259,7 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
     setFriendSearchResults((previous) => previous.filter((candidate) => String(candidate.id) !== String(user.id)));
   };
 
-  const approveFriendRequest = (userId) => {
+  const approveFriendRequest = (userId: number | string) => {
     const userToApprove = friendRequests.find((request) => String(request.id) === String(userId));
     if (!userToApprove) return;
 
@@ -239,11 +271,11 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
     setFriendRequests((previous) => previous.filter((request) => String(request.id) !== String(userId)));
   };
 
-  const removeFriend = (userId) => {
+  const removeFriend = (userId: number | string) => {
     setFriends((previous) => previous.filter((friend) => String(friend.id) !== String(userId)));
   };
 
-  const handleProfileImageChange = (event) => {
+  const handleProfileImageChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const selectedFile = event.target.files?.[0];
     if (!selectedFile || !onUserUpdated) return;
 
@@ -257,7 +289,7 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
   };
 
   // 1. User clicks the DAY -> Opens the List
-  const handleDayBoxClick = (eventsForThisDay, dayDate) => {
+  const handleDayBoxClick = (eventsForThisDay: CalendarEvent[], dayDate: Date) => {
     if (eventsForThisDay.length > 0) {
       setSelectedDayEvents({
         title: `${dayDate.toLocaleString('default', {month:'long'})} ${dayDate.getDate()}`,
@@ -267,7 +299,7 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
   };
 
   // 2. User clicks an EVENT TITLE in the list -> Opens Details
-  const handleEventClick = (eventTarget) => {
+  const handleEventClick = (eventTarget: CalendarEvent) => {
     setSelectedDayEvents(null); // Close the list
     setSelectedEvent(eventTarget); // Open the details
   };
@@ -290,7 +322,7 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
     }
   };
 
-  const getPriorityStyle = (priority) => {
+  const getPriorityStyle = (priority: string | undefined) => {
     switch (priority) {
       case 'HIGH': return 'border-rose-500 bg-rose-500/20 text-rose-300';
       case 'MEDIUM': return 'border-amber-500 bg-amber-500/20 text-amber-300';
@@ -373,13 +405,13 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
                 <div className="p-6 text-center text-slate-400 text-sm">No events planned for the next 3 days.</div>
               ) : (
                 <div className="divide-y divide-slate-700/40">
-                  {Object.entries(groupedThreeDayEvents).map(([dateKey, dayGroup]) => (
+                  {Object.entries(groupedThreeDayEvents).map(([dateKey, dayGroup]: [string, { label: string; events: CalendarEvent[] }]) => (
                     <div key={dateKey} className="p-4">
                       <p className="text-xs font-bold tracking-widest uppercase text-indigo-300 mb-3">{dayGroup.label}</p>
                       <div className="space-y-2">
-                        {dayGroup.events.map((event) => {
+                        {dayGroup.events.map((event: CalendarEvent) => {
                           const token = getPriorityToken(event.priority);
-                          const eventStart = new Date(event.startTime);
+                          const eventStart = new Date(event.startTime ?? 0);
                           const eventEnd = event.endTime ? new Date(event.endTime) : null;
                           return (
                             <div
@@ -558,8 +590,8 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
                       ))}
 
                       {dayEvents.map(evt => {
-                        const start = new Date(evt.startTime);
-                        const end = new Date(evt.endTime);
+                        const start = new Date(evt.startTime ?? 0);
+                        const end = new Date(evt.endTime ?? 0);
                         const startH = start.getHours() + start.getMinutes() / 60;
                         const endH = end.getHours() + end.getMinutes() / 60;
                         const topRem = (startH - timeSlots[0]) * 5;
@@ -703,7 +735,7 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
                     <div className="flex-grow min-w-0">
                       <p className="text-sm font-semibold text-slate-200 group-hover:text-indigo-400 truncate">{evt.title}</p>
                       <p className="text-xs text-slate-500 mt-0.5">
-                        {new Date(evt.startTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                        {new Date(evt.startTime ?? 0).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                       </p>
                     </div>
                     <svg className="w-4 h-4 text-slate-600 group-hover:text-indigo-400 flex-shrink-0" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
@@ -745,11 +777,11 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
               <div className="grid grid-cols-2 gap-3">
                 <div className="bg-indigo-500/10 p-3 rounded-xl border border-indigo-500/20">
                   <p className="text-[10px] font-bold text-indigo-400 uppercase tracking-wider mb-1">Start</p>
-                  <p className="text-sm font-semibold text-slate-200">{new Date(selectedEvent.startTime).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}</p>
+                  <p className="text-sm font-semibold text-slate-200">{new Date(selectedEvent.startTime ?? 0).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}</p>
                 </div>
                 <div className="bg-slate-700/30 p-3 rounded-xl border border-slate-700">
                   <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">End</p>
-                  <p className="text-sm font-semibold text-slate-200">{new Date(selectedEvent.endTime).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}</p>
+                  <p className="text-sm font-semibold text-slate-200">{new Date(selectedEvent.endTime ?? 0).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}</p>
                 </div>
               </div>
               <div className="flex items-center gap-2">

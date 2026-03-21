@@ -2,17 +2,26 @@ import React, { useState } from 'react';
 import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
 
-export default function ProposeTimeModal({ isOpen, onClose, userId, eventId, eventTitle, onSuccess }) {
-  const [fromDate, setFromDate] = useState(null);
+interface ProposeTimeModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  userId?: string | number;
+  eventId?: string | number;
+  eventTitle?: string;
+  onSuccess: () => void;
+}
+
+export default function ProposeTimeModal({ isOpen, onClose, userId, eventId, eventTitle, onSuccess }: ProposeTimeModalProps) {
+  const [fromDate, setFromDate] = useState<Date | null>(null);
   const [fromTime, setFromTime] = useState('');
-  const [toDate, setToDate] = useState(null);
+  const [toDate, setToDate] = useState<Date | null>(null);
   const [toTime, setToTime] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [error, setError] = useState(null);
+  const [error, setError] = useState<string | null>(null);
 
   if (!isOpen) return null;
 
-  const formatDateToInput = (dateValue) => {
+  const formatDateToInput = (dateValue: Date | null) => {
     if (!dateValue) return '';
     const year = dateValue.getFullYear();
     const month = String(dateValue.getMonth() + 1).padStart(2, '0');
@@ -20,7 +29,7 @@ export default function ProposeTimeModal({ isOpen, onClose, userId, eventId, eve
     return `${year}-${month}-${day}`;
   };
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setError(null);
 
@@ -93,7 +102,7 @@ export default function ProposeTimeModal({ isOpen, onClose, userId, eventId, eve
               <label className="block text-xs font-semibold text-slate-400 mb-2 uppercase tracking-wide">Proposed Start</label>
               <DatePicker
                 selected={fromDate}
-                onChange={(date) => setFromDate(date)}
+                onChange={(date: Date | null) => setFromDate(date)}
                 dateFormat="yyyy-MM-dd"
                 placeholderText="Select Date"
                 className="w-full border border-slate-600 rounded-lg px-3 py-2 text-white bg-slate-800 focus:ring-2 focus:ring-indigo-500 focus:outline-none mb-2 text-sm"
@@ -111,7 +120,7 @@ export default function ProposeTimeModal({ isOpen, onClose, userId, eventId, eve
               <label className="block text-xs font-semibold text-slate-400 mb-2 uppercase tracking-wide">Proposed End</label>
               <DatePicker
                 selected={toDate}
-                onChange={(date) => setToDate(date)}
+                onChange={(date: Date | null) => setToDate(date)}
                 dateFormat="yyyy-MM-dd"
                 placeholderText="Select Date"
                 className="w-full border border-slate-600 rounded-lg px-3 py-2 text-white bg-slate-800 focus:ring-2 focus:ring-indigo-500 focus:outline-none mb-2 text-sm"

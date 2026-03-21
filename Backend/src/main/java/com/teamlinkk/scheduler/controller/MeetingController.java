@@ -126,6 +126,10 @@ public class MeetingController {
             }
             Event savedEvent = meetingManager.confirmAndReplace(event);
             return ResponseEntity.ok(Map.of("message", "Success", "action", "REPLACED", "event", savedEvent));
+        } catch (ScheduleConflictException e) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
+                    "message", "Conflict", "action", "REJECT", "error", e.getMessage()
+            ));
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("message", e.getMessage() != null ? e.getMessage() : "Error", "action", "REJECT"));
         }

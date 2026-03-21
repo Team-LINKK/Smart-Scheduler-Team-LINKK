@@ -4,36 +4,68 @@ import Register from './components/Register';
 import CalendarGrid from './components/CalendarGrid';
 import Sidebar from './components/Sidebar';
 import ProposeTimeModal from './components/ProposeTimeModal'; 
+import ShaderBackground from '@/components/ui/shader-background';
+
+interface User {
+  id: number | string;
+  name: string;
+  email: string;
+  profileImage?: string;
+}
+
+interface EventItem {
+  id: number | string;
+  title: string;
+  startTime?: string;
+  endTime?: string;
+  status?: string;
+  organizer?: User;
+  _isPendingRequest?: boolean;
+}
+
+interface ProposalItem {
+  participantId: number | string;
+  eventId: number | string;
+  eventTitle: string;
+  guestId: number | string;
+  guestName: string;
+  proposedStart: string;
+}
+
+interface AlertItem {
+  id: number | string;
+  message: string;
+}
 
 function App() {
   const [isLoggedIn, setIsLoggedIn] = useState(false);
-  const [currentUser, setCurrentUser] = useState(null); 
-  const [events, setEvents] = useState([]);
+  const [currentUser, setCurrentUser] = useState<User | null>(null); 
+  const [events, setEvents] = useState<EventItem[]>([]);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [viewMode, setViewMode] = useState('Month');
   const [showRegister, setShowRegister] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [searchResults, setSearchResults] = useState([]);
+  const [searchResults, setSearchResults] = useState<User[]>([]);
   const [isSearching, setIsSearching] = useState(false);
-  const [selectedRequestUser, setSelectedRequestUser] = useState(null);
+  const [selectedRequestUser, setSelectedRequestUser] = useState<User | null>(null);
   
-  const [pendingRequests, setPendingRequests] = useState([]);
-  const [proposals, setProposals] = useState([]); 
-  const [reminders, setReminders] = useState([]);
-  const [alerts, setAlerts] = useState([]);
+  const [pendingRequests, setPendingRequests] = useState<EventItem[]>([]);
+  const [proposals, setProposals] = useState<ProposalItem[]>([]); 
+  const [reminders, setReminders] = useState<EventItem[]>([]);
+  const [alerts, setAlerts] = useState<AlertItem[]>([]);
   
   const [isNotificationOpen, setIsNotificationOpen] = useState(false);
-  const notificationRef = useRef(null);
+  const notificationRef = useRef<HTMLDivElement | null>(null);
 
   const [isProposeModalOpen, setIsProposeModalOpen] = useState(false);
-  const [selectedEventForProposal, setSelectedEventForProposal] = useState(null);
+  const [selectedEventForProposal, setSelectedEventForProposal] = useState<EventItem | null>(null);
 
   const notificationCount = useMemo(
     () => pendingRequests.length + reminders.length + proposals.length + alerts.length,
     [pendingRequests.length, reminders.length, proposals.length, alerts.length]
   );
 
-  const fetchEvents = async (userToFetch = currentUser) => {
+  const fetchEvents = async (userToFetch: User | null = currentUser) => {
     if (!userToFetch || !userToFetch.id) return; 
 
     try {
@@ -45,28 +77,29 @@ function App() {
         fetch(`http://localhost:8080/meetings/alerts/${userToFetch.id}`)
       ]);
 
-      let allMeetings = allMeetingsRes.ok ? await allMeetingsRes.json() : [];
-      let myConfirmedGuestEvents = confirmedRes.ok ? await confirmedRes.json() : [];
-      let pendingRequestEvents = requestsRes.ok ? await requestsRes.json() : [];
+      let allMeetings: EventItem[] = allMeetingsRes.ok ? await allMeetingsRes.json() : [];
+      let myConfirmedGuestEvents: EventItem[] = confirmedRes.ok ? await confirmedRes.json() : [];
+      let pendingRequestEvents: EventItem[] = requestsRes.ok ? await requestsRes.json() : [];
       
-      if (proposalsRes.ok) setProposals(await proposalsRes.json());
-      if (alertsRes.ok) setAlerts(await alertsRes.json());
+      if (proposalsRes.ok) setProposals(await proposalsRes.json() as ProposalItem[]);
+      if (alertsRes.ok) setAlerts(await alertsRes.json() as AlertItem[]);
 
       const myOrganizedEvents = allMeetings.filter(
-        (event) => String(event.organizer?.id) === String(userToFetch.id)
+        (event: EventItem) => String(event.organizer?.id) === String(userToFetch.id)
       );
 
-      const normalizedPendingRequests = pendingRequestEvents.map((event) => ({
+      const normalizedPendingRequests = pendingRequestEvents.map((event: EventItem) => ({
         ...event, _isPendingRequest: true,
       }));
 
       const mergedById = new Map();
-      [...myOrganizedEvents, ...myConfirmedGuestEvents, ...normalizedPendingRequests].forEach((event) => {
+      [...myOrganizedEvents, ...myConfirmedGuestEvents, ...normalizedPendingRequests].forEach((event: EventItem) => {
         mergedById.set(event.id, event);
       });
 
-      const activeEvents = Array.from(mergedById.values()).filter(event => event.status !== 'CANCELLED');
-      setEvents(activeEvents);
+      const activeEvents = Array.from(mergedById.values()) as EventItem[];
+      const filteredActiveEvents = activeEvents.filter((event) => event.status !== 'CANCELLED');
+      setEvents(filteredActiveEvents);
 
       const sortedPending = normalizedPendingRequests
         .slice()
@@ -80,13 +113,13 @@ function App() {
       const now = new Date();
       const nextWeek = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
 
-      const upcomingReminders = activeEvents
-        .filter((event) => {
+      const upcomingReminders = filteredActiveEvents
+        .filter((event: EventItem) => {
           if (!event.startTime) return false;
           const eventStart = new Date(event.startTime);
           return !Number.isNaN(eventStart.getTime()) && eventStart >= now && eventStart <= nextWeek;
         })
-        .sort((a, b) => new Date(a.startTime) - new Date(b.startTime))
+        .sort((a, b) => new Date(a.startTime ?? 0).getTime() - new Date(b.startTime ?? 0).getTime())
         .slice(0, 8);
 
       setReminders(upcomingReminders);
@@ -97,7 +130,7 @@ function App() {
   };
 
   // --- UI FIX: INSTANT CLICK FEEDBACK & ALERTS ---
-  const handleInvitationResponse = async (eventId, action) => {
+  const handleInvitationResponse = async (eventId: number | string, action: string) => {
     if (!currentUser || !currentUser.id) return;
     
     // SNAP THE DROPDOWN SHUT INSTANTLY SO IT FEELS LIKE A CLICK!
@@ -119,7 +152,8 @@ function App() {
     }
   };
 
-  const handleAcceptProposal = async (eventId, guestId) => {
+  const handleAcceptProposal = async (eventId: number | string, guestId: number | string) => {
+    if (!currentUser?.id) return;
     setIsNotificationOpen(false); // Snap shut
     try {
       const response = await fetch(`http://localhost:8080/meetings/requests/${currentUser.id}/accept-proposal/${eventId}/guest/${guestId}`, { method: 'POST' });
@@ -129,7 +163,7 @@ function App() {
     }
   };
 
-  const handleDismissAlert = async (participantId) => {
+  const handleDismissAlert = async (participantId: number | string) => {
     try {
       await fetch(`http://localhost:8080/meetings/alerts/dismiss/${participantId}`, { method: 'DELETE' });
       fetchEvents(currentUser);
@@ -138,7 +172,7 @@ function App() {
     }
   };
 
-  const handleSearchUsers = async (query) => {
+  const handleSearchUsers = async (query: string) => {
     setSearchQuery(query);
     if (!query.trim() || !currentUser?.id) {
       setSearchResults([]);
@@ -150,7 +184,7 @@ function App() {
       if (!response.ok) {
         setSearchResults([]); return;
       }
-      setSearchResults(await response.json());
+      setSearchResults(await response.json() as User[]);
     } catch (error) {
       setSearchResults([]);
     } finally {
@@ -158,7 +192,7 @@ function App() {
     }
   };
 
-  const handleStartAppointmentRequest = (user) => {
+  const handleStartAppointmentRequest = (user: User) => {
     setSelectedRequestUser(user); setIsSidebarOpen(true); setSearchQuery(''); setSearchResults([]);
   };
 
@@ -169,8 +203,8 @@ function App() {
     setIsNotificationOpen(false); setIsProposeModalOpen(false);
   };
 
-  const handleUserUpdated = (updatedFields) => {
-    setCurrentUser((previousUser) => {
+  const handleUserUpdated = (updatedFields: Partial<User>) => {
+    setCurrentUser((previousUser: User | null) => {
       if (!previousUser) return previousUser;
       const nextUser = { ...previousUser, ...updatedFields };
       localStorage.setItem('smart_calendar_user', JSON.stringify(nextUser));
@@ -191,8 +225,8 @@ function App() {
   }, []);
 
   useEffect(() => {
-    const handleClickOutside = (event) => {
-      if (notificationRef.current && !notificationRef.current.contains(event.target)) {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (notificationRef.current && event.target instanceof Node && !notificationRef.current.contains(event.target)) {
         setIsNotificationOpen(false);
       }
     };
@@ -207,15 +241,24 @@ function App() {
   }, [isLoggedIn, currentUser]);
 
   if (!isLoggedIn) {
-    if (showRegister) {
-      return <Register onRegister={(user) => { setIsLoggedIn(true); setCurrentUser(user); fetchEvents(user); }} onBackToLogin={() => setShowRegister(false)} />;
-    }
-    return <Login onLogin={(user) => { setIsLoggedIn(true); setCurrentUser(user); fetchEvents(user); }} onSwitchToRegister={() => setShowRegister(true)} />;
+    return (
+      <div className="min-h-screen relative overflow-hidden">
+        <ShaderBackground />
+        <div className="relative z-10">
+          {showRegister ? (
+            <Register onRegister={(user) => { const typedUser = user as unknown as User; setIsLoggedIn(true); setCurrentUser(typedUser); fetchEvents(typedUser); }} onBackToLogin={() => setShowRegister(false)} />
+          ) : (
+            <Login onLogin={(user) => { const typedUser = user as unknown as User; setIsLoggedIn(true); setCurrentUser(typedUser); fetchEvents(typedUser); }} onSwitchToRegister={() => setShowRegister(true)} />
+          )}
+        </div>
+      </div>
+    );
   }
 
   return (
     <div className="min-h-screen bg-slate-950 flex justify-center relative overflow-hidden">
-      <div className="w-full max-w-7xl bg-slate-900 overflow-hidden flex flex-col relative">
+      <ShaderBackground />
+      <div className="w-full max-w-7xl bg-slate-900/80 backdrop-blur-[2px] overflow-hidden flex flex-col relative z-10">
         
         {/* Navbar */}
         <div className="flex justify-between items-center bg-slate-900 px-6 py-4 border-b border-slate-800">
@@ -390,7 +433,7 @@ function App() {
           </div>
         </div>
 
-{/* Calendar Grid */}
+        {/* Calendar Grid */}
         <CalendarGrid
           currentUser={currentUser}
           events={events}
@@ -418,7 +461,7 @@ function App() {
           eventId={selectedEventForProposal?.id} 
           eventTitle={selectedEventForProposal?.title} 
           onSuccess={() => fetchEvents(currentUser)} 
-        />n
+        />
       </div>
     </div>
   );
