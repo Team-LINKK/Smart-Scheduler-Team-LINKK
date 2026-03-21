@@ -2,7 +2,45 @@ import React, { useEffect, useState } from 'react';
 import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
 
-function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, requestedUser, onRequestHandled }) {
+interface SidebarUser {
+  id: number | string;
+  name: string;
+  email: string;
+}
+
+interface MeetingPayload {
+  eventType: string;
+  title: string;
+  description: string;
+  startTime: string;
+  endTime: string;
+  priority: string;
+  status: string;
+  organizer: { id: number | string };
+  guestEmails: string[];
+  mandatoryGuestEmails: string[];
+  isPrioritized: boolean;
+  _conflictTitle?: string;
+  _conflictPriority?: string;
+  _newPriority?: string;
+}
+
+interface AutoAdjustSummary {
+  bestSlot?: { startTime: string; endTime: string };
+  alternatives: Array<{ startTime: string; endTime: string }>;
+  impactedAttendees: Array<{ userId: number | string; conflictEventId: number | string; name: string; conflictEventTitle: string }>;
+}
+
+interface SidebarProps {
+  currentUser?: SidebarUser | null;
+  isSidebarOpen: boolean;
+  setIsSidebarOpen: (isOpen: boolean) => void;
+  onEventSaved?: () => void;
+  requestedUser?: SidebarUser | null;
+  onRequestHandled?: () => void;
+}
+
+function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, requestedUser, onRequestHandled }: SidebarProps) {
   const [eventTitle, setEventTitle] = useState('');
   const [eventDescription, setEventDescription] = useState('');
   const [fromDate, setFromDate] = useState('');
@@ -14,20 +52,20 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
   // --- NEW: THE GUEST MEMORY ---
   const [meetingType, setMeetingType] = useState('PERSONAL'); 
   const [guestEmail, setGuestEmail] = useState('');
-  const [guests, setGuests] = useState([]);
+  const [guests, setGuests] = useState<string[]>([]);
 
   // --- NEW: MANDATORY GUESTS STATE ---
   const [isPrioritizationEnabled, setIsPrioritizationEnabled] = useState(false);
   const [mandatoryGuestEmail, setMandatoryGuestEmail] = useState('');
-  const [mandatoryGuests, setMandatoryGuests] = useState([]);
+  const [mandatoryGuests, setMandatoryGuests] = useState<string[]>([]);
 
-  const [conflictError, setConflictError] = useState(null);
-  const [confirmReplace, setConfirmReplace] = useState(null);
-  const [pendingAutoAdjustMeeting, setPendingAutoAdjustMeeting] = useState(null);
+  const [conflictError, setConflictError] = useState<string | null>(null);
+  const [confirmReplace, setConfirmReplace] = useState<MeetingPayload | null>(null);
+  const [pendingAutoAdjustMeeting, setPendingAutoAdjustMeeting] = useState<MeetingPayload | null>(null);
   const [isAutoAdjusting, setIsAutoAdjusting] = useState(false);
-  const [autoAdjustSummary, setAutoAdjustSummary] = useState(null);
+  const [autoAdjustSummary, setAutoAdjustSummary] = useState<AutoAdjustSummary | null>(null);
 
-  const parseApiResponse = async (response) => {
+  const parseApiResponse = async (response: Response): Promise<{ data: any; message: string | null }> => {
     const contentType = response.headers.get('content-type') || '';
 
     if (contentType.includes('application/json')) {
@@ -39,7 +77,8 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
     return { data: null, message: text || null };
   };
 
-  const formatSlotLabel = (startValue, endValue) => {
+  const formatSlotLabel = (startValue?: string, endValue?: string) => {
+    if (!startValue || !endValue) return 'Unavailable time format';
     const startDate = new Date(startValue);
     const endDate = new Date(endValue);
     const validStart = !Number.isNaN(startDate.getTime());
@@ -49,14 +88,14 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
     return `${startDate.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })} - ${endDate.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
   };
 
-  const formatDateToInput = (dateValue) => {
+  const formatDateToInput = (dateValue: Date) => {
     const year = dateValue.getFullYear();
     const month = String(dateValue.getMonth() + 1).padStart(2, '0');
     const day = String(dateValue.getDate()).padStart(2, '0');
     return `${year}-${month}-${day}`;
   };
 
-  const parseInputDate = (value) => {
+  const parseInputDate = (value: string) => {
     if (!value) return null;
     const parsed = new Date(`${value}T00:00:00`);
     return Number.isNaN(parsed.getTime()) ? null : parsed;
@@ -77,7 +116,7 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
   };
 
   // --- NEW: HELPER FUNCTIONS FOR GUESTS ---
-  const handleAddGuest = (e) => {
+  const handleAddGuest = (e: React.FormEvent | React.KeyboardEvent) => {
     e.preventDefault();
     if (meetingType === 'ONE_ON_ONE' && guests.length >= 1) return;
     
@@ -88,12 +127,12 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
     }
   };
 
-  const handleRemoveGuest = (emailToRemove) => {
+  const handleRemoveGuest = (emailToRemove: string) => {
     setGuests(guests.filter(email => email !== emailToRemove));
   };
 
   // --- NEW: HELPER FUNCTIONS FOR MANDATORY GUESTS ---
-  const handleAddMandatoryGuest = (e) => {
+  const handleAddMandatoryGuest = (e: React.FormEvent | React.KeyboardEvent) => {
     e.preventDefault();
     
     // Check: Only add if not in mandatory guests AND not in normal guests
@@ -103,7 +142,7 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
     }
   };
 
-  const handleRemoveMandatoryGuest = (emailToRemove) => {
+  const handleRemoveMandatoryGuest = (emailToRemove: string) => {
     setMandatoryGuests(mandatoryGuests.filter(email => email !== emailToRemove));
   };
 
@@ -210,8 +249,13 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
     }
   };
 
-  const handleSaveEvent = async (e) => {
+  const handleSaveEvent = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+
+    if (!currentUser?.id) {
+      setConflictError('User session is missing. Please sign in again.');
+      return;
+    }
 
     const startDateTime = new Date(`${fromDate}T${fromTime}:00`);
     const endDateTime = new Date(`${toDate}T${toTime}:00`);
@@ -287,7 +331,7 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
   };
 
   // --- NEW: Handle switching meeting types ---
-  const handleMeetingTypeChange = (e) => {
+  const handleMeetingTypeChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const newType = e.target.value;
     setMeetingType(newType);
 
@@ -340,7 +384,7 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
               <label className="block text-xs font-semibold text-indigo-300 mb-2 uppercase tracking-wide">From</label>
               <DatePicker
                 selected={parseInputDate(fromDate)}
-                onChange={(dateValue) => setFromDate(dateValue ? formatDateToInput(dateValue) : '')}
+                onChange={(dateValue: Date | null) => setFromDate(dateValue ? formatDateToInput(dateValue) : '')}
                 dateFormat="yyyy-MM-dd"
                 placeholderText="YYYY-MM-DD"
                 className="date-input w-full border border-slate-600 rounded-lg px-3 py-2.5 text-white bg-slate-800/80 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-transparent focus:outline-none transition mb-2"
@@ -357,7 +401,7 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
               <label className="block text-xs font-semibold text-indigo-300 mb-2 uppercase tracking-wide">To</label>
               <DatePicker
                 selected={parseInputDate(toDate)}
-                onChange={(dateValue) => setToDate(dateValue ? formatDateToInput(dateValue) : '')}
+                onChange={(dateValue: Date | null) => setToDate(dateValue ? formatDateToInput(dateValue) : '')}
                 dateFormat="yyyy-MM-dd"
                 placeholderText="YYYY-MM-DD"
                 className="date-input w-full border border-slate-600 rounded-lg px-3 py-2.5 text-white bg-slate-800/80 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-transparent focus:outline-none transition mb-2"
