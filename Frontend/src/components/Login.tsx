@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { CalendarDays, Sparkles } from 'lucide-react';
 import { TypewriterEffectSmooth } from '@/components/ui/typewriter-effect';
+import { Button } from '@/components/ui/button';
 
 interface LoginProps {
   onLogin: (user: Record<string, unknown>) => void;
@@ -128,10 +129,12 @@ function Login({ onLogin, onSwitchToRegister }: LoginProps) {
             </div>
           )}
 
-          <button
+          <Button
             type="submit"
+            variant="solid"
+            size="lg"
             disabled={isLoading}
-            className="flex w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 py-3 font-bold text-white shadow-md transition-all hover:bg-indigo-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-indigo-300"
+            className="w-full gap-2 font-bold active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
           >
             {isLoading ? (
               <>
@@ -144,17 +147,19 @@ function Login({ onLogin, onSwitchToRegister }: LoginProps) {
             ) : (
               'Sign In'
             )}
-          </button>
+          </Button>
 
           <p className="mt-6 text-center text-sm text-gray-400">
             Don&apos;t have an account?{' '}
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="sm"
               onClick={onSwitchToRegister}
-              className="font-semibold text-indigo-600 transition-colors hover:text-indigo-800"
+              className="font-semibold text-indigo-600 hover:text-indigo-800"
             >
               Register
-            </button>
+            </Button>
           </p>
         </form>
       </div>

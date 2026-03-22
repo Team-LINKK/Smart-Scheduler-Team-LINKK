@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
+import { Button } from '@/components/ui/button';
 
 interface SidebarUser {
   id: number | string;
@@ -370,9 +371,9 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
       >
         <div className="p-6 border-b border-slate-700 flex justify-between items-center">
           <h3 className="text-xl font-bold text-white">Add event</h3>
-          <button type="button" onClick={handleCloseSidebar} className="text-slate-400 hover:text-white transition-colors">
+          <Button type="button" size="icon" variant="ghost" onClick={handleCloseSidebar} className="text-slate-400 hover:text-white">
             <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
-          </button>
+          </Button>
         </div>
 
         <div className="p-6 flex-grow overflow-y-auto flex flex-col gap-5">
@@ -475,20 +476,18 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
                       placeholder="vip@uom.lk" 
                       className="flex-grow border border-slate-600 rounded-lg px-3 py-2 text-white bg-slate-800 focus:ring-2 focus:ring-amber-500 focus:border-transparent focus:outline-none text-sm placeholder-slate-500 transition" 
                     />
-                    <button 
-                      type="button" 
-                      onClick={handleAddMandatoryGuest} 
-                      className="bg-amber-600/20 border border-amber-500/50 text-amber-400 font-bold px-4 py-2 rounded-lg hover:bg-amber-600/30 transition-colors text-sm shadow-sm"
-                    >
+                    <Button type="button" variant="solid" size="sm" onClick={handleAddMandatoryGuest}>
                       Add
-                    </button>
+                    </Button>
                   </div>
 
                   <div className="flex flex-wrap gap-2">
                     {mandatoryGuests.map((email, index) => (
                       <span key={`mand-${index}`} className="bg-amber-500/20 text-amber-300 text-xs font-semibold px-2.5 py-1 rounded-full flex items-center gap-1.5 border border-amber-500/30">
                         ⭐ {email}
-                        <button type="button" onClick={() => handleRemoveMandatoryGuest(email)} className="hover:text-red-400 font-black transition-colors ml-1">✕</button>
+                        <Button type="button" size="sm" variant="ghost" onClick={() => handleRemoveMandatoryGuest(email)} className="ml-1 min-h-0 px-1 py-0 font-black hover:text-red-400">
+                          ✕
+                        </Button>
                       </span>
                     ))}
                   </div>
@@ -518,21 +517,25 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
                   disabled={meetingType === 'ONE_ON_ONE' && guests.length >= 1}
                   className="flex-grow border border-slate-600 rounded-lg px-3 py-2 text-white bg-slate-800 focus:ring-2 focus:ring-indigo-500 focus:border-transparent focus:outline-none text-sm placeholder-slate-500 transition disabled:opacity-50 disabled:cursor-not-allowed" 
                 />
-                <button 
-                  type="button" 
-                  onClick={handleAddGuest} 
+                <Button
+                  type="button"
+                  variant="solid"
+                  size="sm"
+                  onClick={handleAddGuest}
                   disabled={meetingType === 'ONE_ON_ONE' && guests.length >= 1}
-                  className="bg-slate-600 text-white font-bold px-4 py-2 rounded-lg hover:bg-slate-500 transition-colors text-sm shadow-sm disabled:opacity-50 disabled:cursor-not-allowed hover:disabled:bg-slate-600"
+                  className="font-bold disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   Add
-                </button>
+                </Button>
               </div>
 
               <div className="flex flex-wrap gap-2">
                 {guests.map((email, index) => (
                   <span key={index} className="bg-indigo-500/20 text-indigo-300 text-xs font-semibold px-2.5 py-1 rounded-full flex items-center gap-1.5 border border-indigo-500/30">
                     {email}
-                    <button type="button" onClick={() => handleRemoveGuest(email)} className="hover:text-red-400 font-black transition-colors">✕</button>
+                    <Button type="button" size="sm" variant="ghost" onClick={() => handleRemoveGuest(email)} className="min-h-0 px-1 py-0 font-black hover:text-red-400">
+                      ✕
+                    </Button>
                   </span>
                 ))}
               </div>
@@ -540,9 +543,9 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
           )}
 
           <div className="mt-4 pt-4 border-t border-slate-700">
-            <button type="submit" className="w-full bg-indigo-600 text-white font-bold py-3 rounded-xl hover:bg-indigo-500 transition-colors shadow-lg shadow-indigo-600/20 text-sm">
+            <Button type="submit" variant="solid" size="lg" className="w-full text-sm font-bold">
               + Save Event
-            </button>
+            </Button>
           </div>
         </div>
       </form>
@@ -555,9 +558,9 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
               <h3 className="text-xl font-bold text-white flex items-center gap-3">
                 <span className="text-2xl">🔄</span> Priority Conflict
               </h3>
-              <button type="button" onClick={() => setConfirmReplace(null)} className="text-slate-400 hover:text-white transition-colors">
+              <Button type="button" size="icon" variant="ghost" onClick={() => setConfirmReplace(null)} className="text-slate-400 hover:text-white">
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
-              </button>
+              </Button>
             </div>
 
             <div className="mb-6 space-y-3">
@@ -585,20 +588,12 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
             </p>
 
             <div className="flex gap-3">
-              <button
-                type="button"
-                onClick={() => setConfirmReplace(null)}
-                className="flex-1 px-4 py-3 bg-slate-700 hover:bg-slate-600 text-slate-300 font-bold rounded-xl transition-all text-sm border border-slate-600"
-              >
+              <Button type="button" className="min-w-0 flex-1 text-sm font-bold" onClick={() => setConfirmReplace(null)}>
                 Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmReplace}
-                className="flex-1 px-4 py-3 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-xl transition-all shadow-lg shadow-indigo-600/20 text-sm"
-              >
+              </Button>
+              <Button type="button" variant="solid" className="min-w-0 flex-1 text-sm font-bold" onClick={handleConfirmReplace}>
                 Replace Event
-              </button>
+              </Button>
             </div>
           </div>
         </div>
@@ -615,9 +610,9 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
                     <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
                   </svg>
                 </div>
-                <button type="button" onClick={() => setConflictError(null)} className="text-slate-500 hover:text-white transition-colors p-1 rounded-lg hover:bg-white/5">
+                <Button type="button" size="icon" variant="ghost" onClick={() => setConflictError(null)} className="text-slate-500 hover:text-white">
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
-                </button>
+                </Button>
               </div>
               <h3 className="text-lg font-bold text-white mb-2">Scheduling Conflict</h3>
               <p className="text-slate-400 text-sm mb-5">This event couldn't be scheduled due to a conflict.</p>
@@ -627,23 +622,19 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
                 </div>
                 <p className="text-slate-200 text-sm leading-relaxed mt-1">{conflictError}</p>
               </div>
-              <button
-                type="button"
-                onClick={() => setConflictError(null)}
-                className="w-full py-3 bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-500 hover:to-indigo-400 text-white font-semibold rounded-xl transition-all shadow-lg shadow-indigo-600/25 text-sm active:scale-[0.98]"
-              >
+              <Button type="button" variant="solid" size="lg" className="w-full text-sm font-semibold active:scale-[0.98]" onClick={() => setConflictError(null)}>
                 Got it
-              </button>
+              </Button>
 
               {pendingAutoAdjustMeeting && (
-                <button
+                <Button
                   type="button"
+                  className="mt-3 w-full text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-60"
                   onClick={handleAutoAdjustAndSchedule}
                   disabled={isAutoAdjusting}
-                  className="w-full mt-3 py-3 bg-slate-700 hover:bg-slate-600 text-slate-100 font-semibold rounded-xl transition-all text-sm border border-slate-600 disabled:opacity-60 disabled:cursor-not-allowed"
                 >
                   {isAutoAdjusting ? 'Auto-adjusting...' : 'Auto-adjust & Save Best Slot'}
-                </button>
+                </Button>
               )}
             </div>
           </div>
@@ -655,9 +646,9 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
           <div className="bg-slate-800 rounded-2xl p-6 max-w-xl w-full shadow-2xl ring-1 ring-indigo-500/30">
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-lg font-bold text-white">Auto-adjust completed</h3>
-              <button type="button" onClick={() => setAutoAdjustSummary(null)} className="text-slate-400 hover:text-white">
+              <Button type="button" size="icon" variant="ghost" onClick={() => setAutoAdjustSummary(null)} className="text-slate-400 hover:text-white">
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
-              </button>
+              </Button>
             </div>
 
             <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 mb-4">

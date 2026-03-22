@@ -7,6 +7,7 @@ import Sidebar from './components/Sidebar';
 import ProposeTimeModal from './components/ProposeTimeModal'; 
 import ShaderBackground from '@/components/ui/shader-background';
 import { ExpandableTabs } from '@/components/ui/expandable-tabs';
+import { Button } from '@/components/ui/button';
 
 interface User {
   id: number | string;
@@ -317,7 +318,9 @@ function App() {
                       <p className="text-sm text-white font-medium truncate">{user.name}</p>
                       <p className="text-xs text-slate-400 truncate">{user.email}</p>
                     </div>
-                    <button type="button" onClick={() => handleStartAppointmentRequest(user)} className="bg-indigo-600 text-white text-xs font-semibold px-3 py-1.5 rounded-lg hover:bg-indigo-500 transition-colors">Request</button>
+                    <Button type="button" variant="solid" size="sm" onClick={() => handleStartAppointmentRequest(user)}>
+                      Request
+                    </Button>
                   </div>
                 ))}
               </div>
@@ -350,12 +353,9 @@ function App() {
                           {alerts.map((alert) => (
                             <div key={`alert-${alert.id}`} className="bg-red-500/10 border border-red-500/30 rounded-lg p-3 shadow-inner">
                               <p className="text-sm text-white font-medium leading-snug">{alert.message}</p>
-                              <button 
-                                onClick={() => handleDismissAlert(alert.id)}
-                                className="mt-3 w-full bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px] font-bold py-1.5 rounded-md transition-colors border border-slate-600"
-                              >
+                              <Button size="sm" className="mt-3 w-full text-[10px] font-bold" onClick={() => handleDismissAlert(alert.id)}>
                                 Dismiss Alert
-                              </button>
+                              </Button>
                             </div>
                           ))}
                         </div>
@@ -377,11 +377,15 @@ function App() {
                                 </p>
                               </div>
                               <div className="flex gap-2">
-                                <button onClick={() => handleAcceptProposal(prop.eventId, prop.guestId)} className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold py-1.5 rounded-md transition-colors border border-emerald-500/50">Accept Time</button>
-                                <button onClick={() => {
+                                <Button variant="solid" size="sm" className="min-w-0 flex-1 text-[10px] font-bold" onClick={() => handleAcceptProposal(prop.eventId, prop.guestId)}>
+                                  Accept Time
+                                </Button>
+                                <Button size="sm" className="min-w-0 flex-1 text-[10px] font-bold" onClick={() => {
                                   setIsNotificationOpen(false); // Snap shut
                                   fetch(`http://localhost:8080/meetings/cancel/${prop.eventId}`, {method: 'DELETE'}).then(()=>fetchEvents(currentUser));
-                                }} className="flex-1 bg-slate-600 hover:bg-slate-500 text-white text-[10px] font-bold py-1.5 rounded-md transition-colors border border-slate-500/50">Cancel Meeting</button>
+                                }}>
+                                  Cancel Meeting
+                                </Button>
                               </div>
                             </div>
                           ))}
@@ -402,9 +406,15 @@ function App() {
                               <p className="text-xs text-slate-400 truncate mt-0.5">From: {event.organizer?.name || 'Unknown user'}</p>
                               <p className="text-xs text-slate-400 mt-0.5 mb-3">{event.startTime ? new Date(event.startTime).toLocaleString() : 'No time set'}</p>
                               <div className="flex gap-2">
-                                <button onClick={() => handleInvitationResponse(event.id, 'CONFIRMED')} className="flex-1 bg-indigo-600 hover:bg-indigo-500 text-white text-[10px] font-bold py-1.5 rounded-md transition-colors border border-indigo-500/50">Accept</button>
-                                <button onClick={() => handleInvitationResponse(event.id, 'REJECTED')} className="flex-1 bg-slate-600 hover:bg-slate-500 text-white text-[10px] font-bold py-1.5 rounded-md transition-colors border border-slate-500/50">Reject</button>
-                                <button onClick={() => { setSelectedEventForProposal(event); setIsProposeModalOpen(true); setIsNotificationOpen(false); }} className="flex-1 bg-amber-600/80 hover:bg-amber-500 text-white text-[10px] font-bold py-1.5 rounded-md transition-colors border border-amber-500/50">Suggest Time</button>
+                                <Button variant="solid" size="sm" className="min-w-0 flex-1 text-[10px] font-bold" onClick={() => handleInvitationResponse(event.id, 'CONFIRMED')}>
+                                  Accept
+                                </Button>
+                                <Button size="sm" className="min-w-0 flex-1 text-[10px] font-bold" onClick={() => handleInvitationResponse(event.id, 'REJECTED')}>
+                                  Reject
+                                </Button>
+                                <Button size="sm" className="min-w-0 flex-1 text-[10px] font-bold" onClick={() => { setSelectedEventForProposal(event); setIsProposeModalOpen(true); setIsNotificationOpen(false); }}>
+                                  Suggest Time
+                                </Button>
                               </div>
                             </div>
                           ))}
@@ -459,74 +469,58 @@ function App() {
                   </div>
 
                   <div className="mt-3 space-y-2">
-                    <button
-                      type="button"
-                      className="flex w-full items-center gap-3 rounded-2xl border border-slate-700/70 bg-slate-900/60 px-3 py-3 text-left transition-colors hover:border-indigo-400/40 hover:bg-slate-900"
-                    >
-                      <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-500/15 text-indigo-200">
+                    <Button type="button" className="h-auto w-full justify-start gap-3 rounded-2xl px-3 py-3 text-left text-white">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-500/15 text-blue-200">
                         <Clock3 className="h-4 w-4" />
                       </div>
                       <div className="min-w-0">
-                        <p className="text-sm font-medium text-white">Working Hours</p>
+                        <p className="text-sm font-medium">Working Hours</p>
                         <p className="text-xs text-slate-400">Set your preferred availability and quiet hours.</p>
                       </div>
-                    </button>
+                    </Button>
 
-                    <button
-                      type="button"
-                      className="flex w-full items-center gap-3 rounded-2xl border border-slate-700/70 bg-slate-900/60 px-3 py-3 text-left transition-colors hover:border-indigo-400/40 hover:bg-slate-900"
-                    >
-                      <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-200">
+                    <Button type="button" className="h-auto w-full justify-start gap-3 rounded-2xl px-3 py-3 text-left text-white">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-500/15 text-blue-200">
                         <Users className="h-4 w-4" />
                       </div>
                       <div className="min-w-0">
-                        <p className="text-sm font-medium text-white">Team Availability</p>
+                        <p className="text-sm font-medium">Team Availability</p>
                         <p className="text-xs text-slate-400">Review shared free slots before sending invites.</p>
                       </div>
-                    </button>
+                    </Button>
 
-                    <button
-                      type="button"
-                      className="flex w-full items-center gap-3 rounded-2xl border border-slate-700/70 bg-slate-900/60 px-3 py-3 text-left transition-colors hover:border-indigo-400/40 hover:bg-slate-900"
-                    >
-                      <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500/15 text-amber-200">
+                    <Button type="button" className="h-auto w-full justify-start gap-3 rounded-2xl px-3 py-3 text-left text-white">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-500/15 text-blue-200">
                         <Video className="h-4 w-4" />
                       </div>
                       <div className="min-w-0">
-                        <p className="text-sm font-medium text-white">Meeting Defaults</p>
+                        <p className="text-sm font-medium">Meeting Defaults</p>
                         <p className="text-xs text-slate-400">Choose duration, reminders, and meeting style.</p>
                       </div>
-                    </button>
+                    </Button>
 
-                    <button
-                      type="button"
-                      className="flex w-full items-center gap-3 rounded-2xl border border-slate-700/70 bg-slate-900/60 px-3 py-3 text-left transition-colors hover:border-indigo-400/40 hover:bg-slate-900"
-                    >
-                      <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-fuchsia-500/15 text-fuchsia-200">
+                    <Button type="button" className="h-auto w-full justify-start gap-3 rounded-2xl px-3 py-3 text-left text-white">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-500/15 text-blue-200">
                         <UserCog className="h-4 w-4" />
                       </div>
                       <div className="min-w-0">
-                        <p className="text-sm font-medium text-white">Profile & Timezone</p>
+                        <p className="text-sm font-medium">Profile & Timezone</p>
                         <p className="text-xs text-slate-400">Update identity details and how times are displayed.</p>
                       </div>
-                    </button>
+                    </Button>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={handleLogout}
-                    className="mt-3 flex w-full items-center justify-center gap-2 rounded-2xl border border-slate-600 bg-slate-900 px-4 py-2.5 text-sm font-medium text-slate-200 transition-colors hover:border-red-400/40 hover:bg-red-500/10 hover:text-white"
-                  >
+                  <Button type="button" variant="solid" className="mt-3 w-full gap-2 text-sm" onClick={handleLogout}>
                     <LogOut className="h-4 w-4" />
                     Sign Out
-                  </button>
+                  </Button>
                 </div>
               )}
             </div>
 
-            <button onClick={() => setIsSidebarOpen(true)} className="bg-indigo-600 text-white font-semibold px-4 py-2 rounded-xl hover:bg-indigo-500 transition-colors shadow-lg shadow-indigo-600/20 flex items-center gap-2 text-sm">
+            <Button variant="solid" className="gap-2 text-sm font-semibold" type="button" onClick={() => setIsSidebarOpen(true)}>
               <span className="text-lg leading-none">+</span> Add event
-            </button>
+            </Button>
             
             <div className="w-9 h-9 rounded-full bg-indigo-600 flex items-center justify-center text-white text-sm font-bold overflow-hidden border border-indigo-400/30">
               {currentUser?.profileImage ? (

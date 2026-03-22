@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Button } from '@/components/ui/button';
 
 interface CalendarUser {
   id: number | string;
@@ -339,35 +340,56 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
       {/* HEADER */}
       <div className="px-6 pt-5 pb-4 flex justify-between items-center">
         <div className="flex items-center gap-2">
-          <button
+          <Button
+            type="button"
+            size="icon"
+            variant="ghost"
             onClick={handlePrev}
             disabled={isDashboardView}
-            className={`w-9 h-9 rounded-xl flex items-center justify-center border border-slate-700/50 transition-all ${isDashboardView ? 'bg-slate-800/40 text-slate-600 cursor-not-allowed' : 'bg-slate-800/80 hover:bg-slate-700 text-slate-400 hover:text-white hover:scale-105 active:scale-95'}`}
+            className={`rounded-xl border border-slate-700/50 ${isDashboardView ? 'cursor-not-allowed opacity-40' : 'text-slate-400 hover:scale-105 hover:text-white active:scale-95'}`}
           >
             <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
-          </button>
+          </Button>
           <h2 className="text-lg font-bold text-white select-none px-3 mx-3 min-w-[230px] text-center tracking-tight">{activeView === 'dashboard' ? dashboardHeaderText : headerText}</h2>
-          <button
+          <Button
+            type="button"
+            size="icon"
+            variant="ghost"
             onClick={handleNext}
             disabled={isDashboardView}
-            className={`w-9 h-9 rounded-xl flex items-center justify-center border border-slate-700/50 transition-all ${isDashboardView ? 'bg-slate-800/40 text-slate-600 cursor-not-allowed' : 'bg-slate-800/80 hover:bg-slate-700 text-slate-400 hover:text-white hover:scale-105 active:scale-95'}`}
+            className={`rounded-xl border border-slate-700/50 ${isDashboardView ? 'cursor-not-allowed opacity-40' : 'text-slate-400 hover:scale-105 hover:text-white active:scale-95'}`}
           >
             <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
-          </button>
+          </Button>
         </div>
         <div className="flex bg-slate-800/60 rounded-xl p-1 gap-1 border border-slate-700/40">
-          <button
+          <Button
+            type="button"
+            size="sm"
+            variant={activeView === 'dashboard' ? 'solid' : 'ghost'}
             onClick={() => setActiveView('dashboard')}
-            className={`px-5 py-1.5 rounded-lg text-sm font-semibold transition-all ${activeView === 'dashboard' ? 'bg-indigo-500 text-white shadow-lg shadow-indigo-500/25' : 'text-slate-400 hover:text-white'}`}
-          >Dashboard</button>
-          <button
+            className={`text-sm font-semibold ${activeView === 'dashboard' ? '' : 'text-slate-400 hover:text-white'}`}
+          >
+            Dashboard
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant={activeView === 'month' ? 'solid' : 'ghost'}
             onClick={() => setActiveView('month')}
-            className={`px-5 py-1.5 rounded-lg text-sm font-semibold transition-all ${activeView === 'month' ? 'bg-indigo-500 text-white shadow-lg shadow-indigo-500/25' : 'text-slate-400 hover:text-white'}`}
-          >Monthly View</button>
-          <button
+            className={`text-sm font-semibold ${activeView === 'month' ? '' : 'text-slate-400 hover:text-white'}`}
+          >
+            Monthly View
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant={activeView === 'week' ? 'solid' : 'ghost'}
             onClick={() => setActiveView('week')}
-            className={`px-5 py-1.5 rounded-lg text-sm font-semibold transition-all ${activeView === 'week' ? 'bg-indigo-500 text-white shadow-lg shadow-indigo-500/25' : 'text-slate-400 hover:text-white'}`}
-          >Weekly View</button>
+            className={`text-sm font-semibold ${activeView === 'week' ? '' : 'text-slate-400 hover:text-white'}`}
+          >
+            Weekly View
+          </Button>
         </div>
       </div>
 
@@ -484,13 +506,9 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
                         <p className="text-sm text-white font-medium truncate">{user.name}</p>
                         <p className="text-xs text-slate-400 truncate">{user.email}</p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => sendFriendRequest(user)}
-                        className="text-[11px] font-semibold px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white"
-                      >
+                      <Button type="button" variant="solid" size="sm" className="text-[11px] font-semibold" onClick={() => sendFriendRequest(user)}>
                         Request
-                      </button>
+                      </Button>
                     </div>
                   ))}
                 </div>
@@ -508,13 +526,9 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
                           <p className="text-sm text-white font-medium truncate">{requestUser.name}</p>
                           <p className="text-xs text-slate-400 truncate">{requestUser.email}</p>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => approveFriendRequest(requestUser.id)}
-                          className="text-[11px] font-semibold px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white"
-                        >
+                        <Button type="button" variant="solid" size="sm" className="text-[11px] font-semibold" onClick={() => approveFriendRequest(requestUser.id)}>
                           Add
-                        </button>
+                        </Button>
                       </div>
                     ))
                   )}
@@ -533,13 +547,9 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
                           <p className="text-sm text-white font-medium truncate">{friend.name}</p>
                           <p className="text-xs text-slate-400 truncate">{friend.email}</p>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => removeFriend(friend.id)}
-                          className="text-[11px] font-semibold px-2.5 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200"
-                        >
+                        <Button type="button" size="sm" className="text-[11px] font-semibold" onClick={() => removeFriend(friend.id)}>
                           Remove
-                        </button>
+                        </Button>
                       </div>
                     ))
                   )}
@@ -717,9 +727,9 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
 
             <div className="bg-gradient-to-r from-indigo-600 to-purple-600 px-6 py-5 flex justify-between items-center">
               <h3 className="text-xl font-bold text-white">{selectedDayEvents.title}</h3>
-              <button onClick={() => setSelectedDayEvents(null)} className="text-white/60 hover:text-white transition-colors">
+              <Button type="button" size="icon" variant="ghost" onClick={() => setSelectedDayEvents(null)} className="text-white/80 hover:text-white">
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
-              </button>
+              </Button>
             </div>
 
             <div className="p-4 space-y-2 max-h-[50vh] overflow-y-auto">
@@ -745,9 +755,9 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
             </div>
 
             <div className="p-4 pt-0">
-              <button onClick={() => setSelectedDayEvents(null)} className="w-full py-2.5 text-sm font-semibold text-slate-400 hover:text-white bg-slate-700 hover:bg-slate-600 rounded-xl transition-colors">
+              <Button type="button" className="w-full text-sm font-semibold" onClick={() => setSelectedDayEvents(null)}>
                 Close
-              </button>
+              </Button>
             </div>
           </div>
         </div>
@@ -760,9 +770,9 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
 
             <div className="bg-gradient-to-r from-indigo-600 to-purple-600 px-6 py-5 flex justify-between items-center">
               <h3 className="text-lg font-bold text-white">Event Details</h3>
-              <button onClick={() => setSelectedEvent(null)} className="text-white/60 hover:text-white transition-colors">
+              <Button type="button" size="icon" variant="ghost" onClick={() => setSelectedEvent(null)} className="text-white/80 hover:text-white">
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
-              </button>
+              </Button>
             </div>
 
             <div className="p-6 space-y-5">
@@ -793,9 +803,9 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
             </div>
 
             <div className="px-6 pb-6">
-              <button onClick={executeDelete} className="w-full py-3 bg-red-500/10 hover:bg-red-600 text-red-400 hover:text-white font-semibold rounded-xl transition-all text-sm border border-red-500/20 hover:border-red-600 hover:shadow-lg hover:shadow-red-900/30">
+              <Button type="button" variant="solid" size="lg" className="w-full text-sm font-semibold" onClick={executeDelete}>
                 Delete Event
-              </button>
+              </Button>
             </div>
 
           </div>
