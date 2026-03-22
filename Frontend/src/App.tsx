@@ -1,10 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Bell, Clock3, LogOut, Settings, UserCog, Users, Video } from 'lucide-react';
 import Login from './components/Login';
 import Register from './components/Register';
 import CalendarGrid from './components/CalendarGrid';
 import Sidebar from './components/Sidebar';
 import ProposeTimeModal from './components/ProposeTimeModal'; 
 import ShaderBackground from '@/components/ui/shader-background';
+import { ExpandableTabs } from '@/components/ui/expandable-tabs';
 
 interface User {
   id: number | string;
@@ -55,7 +57,8 @@ function App() {
   const [alerts, setAlerts] = useState<AlertItem[]>([]);
   
   const [isNotificationOpen, setIsNotificationOpen] = useState(false);
-  const notificationRef = useRef<HTMLDivElement | null>(null);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const navPanelsRef = useRef<HTMLDivElement | null>(null);
 
   const [isProposeModalOpen, setIsProposeModalOpen] = useState(false);
   const [selectedEventForProposal, setSelectedEventForProposal] = useState<EventItem | null>(null);
@@ -63,6 +66,14 @@ function App() {
   const notificationCount = useMemo(
     () => pendingRequests.length + reminders.length + proposals.length + alerts.length,
     [pendingRequests.length, reminders.length, proposals.length, alerts.length]
+  );
+  const navbarTabs = useMemo(
+    () => [
+      { title: `Notifications${notificationCount ? ` (${notificationCount})` : ''}`, icon: Bell },
+      { type: 'separator' as const },
+      { title: 'Settings', icon: Settings },
+    ],
+    [notificationCount]
   );
 
   const fetchEvents = async (userToFetch: User | null = currentUser) => {
@@ -226,8 +237,9 @@ function App() {
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
-      if (notificationRef.current && event.target instanceof Node && !notificationRef.current.contains(event.target)) {
+      if (navPanelsRef.current && event.target instanceof Node && !navPanelsRef.current.contains(event.target)) {
         setIsNotificationOpen(false);
+        setIsSettingsOpen(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -239,6 +251,20 @@ function App() {
     const intervalId = setInterval(() => { fetchEvents(currentUser); }, 60000);
     return () => clearInterval(intervalId);
   }, [isLoggedIn, currentUser]);
+
+  const handleNavbarTabChange = (index: number | null) => {
+    if (index === 0) {
+      setIsNotificationOpen((prev) => !prev);
+      setIsSettingsOpen(false);
+      return;
+    }
+
+    if (index === 2) {
+      setIsSettingsOpen((prev) => !prev);
+      setIsNotificationOpen(false);
+      return;
+    }
+  };
 
   if (!isLoggedIn) {
     return (
@@ -299,16 +325,16 @@ function App() {
           </div>
 
           <div className="flex items-center gap-3">
-            <div className="relative" ref={notificationRef}>
-              <button onClick={() => setIsNotificationOpen((prev) => !prev)} className="relative w-10 h-10 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white transition-colors flex items-center justify-center">
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M14.857 17.082a23.848 23.848 0 005.454-1.31A8.967 8.967 0 0118 9.75v-.7V9a6 6 0 00-12 0v.05-.05v.7a8.967 8.967 0 01-2.312 6.022c1.733.64 3.56 1.08 5.455 1.31m5.714 0a24.255 24.255 0 01-5.714 0m5.714 0a3 3 0 11-5.714 0" />
-                </svg>
-                {notificationCount > 0 && <span className="absolute -top-1 -right-1 min-w-5 h-5 rounded-full bg-indigo-600 text-white text-[10px] font-bold px-1.5 flex items-center justify-center border-2 border-slate-900">{notificationCount > 99 ? '99+' : notificationCount}</span>}
-              </button>
+            <div className="relative" ref={navPanelsRef}>
+              <ExpandableTabs
+                tabs={navbarTabs}
+                onChange={handleNavbarTabChange}
+                activeColor="text-indigo-100"
+                className="border-slate-700/80 bg-slate-800/90 p-1 text-slate-200 shadow-lg shadow-slate-950/30 backdrop-blur-xl"
+              />
 
               {isNotificationOpen && (
-                <div className="absolute right-0 mt-2 w-96 bg-slate-800 border border-slate-700 rounded-2xl shadow-2xl z-40 overflow-hidden">
+                <div className="absolute right-0 mt-3 w-[24rem] rounded-3xl border border-slate-700 bg-slate-800/95 shadow-2xl shadow-slate-950/50 z-40 overflow-hidden backdrop-blur-xl">
                   <div className="px-4 py-3 border-b border-slate-700 flex items-center justify-between">
                     <h3 className="text-sm font-semibold text-white">Notifications</h3>
                     <span className="text-xs text-slate-400">{notificationCount} items</span>
@@ -406,17 +432,100 @@ function App() {
                   </div>
                 </div>
               )}
+
+              {isSettingsOpen && (
+                <div className="absolute right-0 mt-3 w-72 rounded-3xl border border-slate-700 bg-slate-800/95 p-4 shadow-2xl shadow-slate-950/50 z-40 backdrop-blur-xl">
+                  <div className="flex items-center gap-3 rounded-2xl border border-slate-700/70 bg-slate-900/70 p-3">
+                    <div className="w-11 h-11 rounded-full bg-indigo-600 flex items-center justify-center text-white text-sm font-bold overflow-hidden border border-indigo-400/30">
+                      {currentUser?.profileImage ? (
+                        <img
+                          src={currentUser.profileImage}
+                          alt={currentUser?.name || 'User'}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <span>{currentUser?.name?.charAt(0)?.toUpperCase() || 'U'}</span>
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-white">{currentUser?.name || 'User'}</p>
+                      <p className="truncate text-xs text-slate-400">{currentUser?.email || 'No email'}</p>
+                    </div>
+                  </div>
+
+                  <div className="mt-3 rounded-2xl border border-indigo-500/20 bg-gradient-to-br from-indigo-500/10 to-slate-900 p-3">
+                    <p className="text-xs font-semibold uppercase tracking-[0.2em] text-indigo-200/80">Workspace</p>
+                    <p className="mt-1 text-sm text-slate-200">Manage meetings, requests, and calendar updates from one place.</p>
+                  </div>
+
+                  <div className="mt-3 space-y-2">
+                    <button
+                      type="button"
+                      className="flex w-full items-center gap-3 rounded-2xl border border-slate-700/70 bg-slate-900/60 px-3 py-3 text-left transition-colors hover:border-indigo-400/40 hover:bg-slate-900"
+                    >
+                      <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-500/15 text-indigo-200">
+                        <Clock3 className="h-4 w-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-white">Working Hours</p>
+                        <p className="text-xs text-slate-400">Set your preferred availability and quiet hours.</p>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      className="flex w-full items-center gap-3 rounded-2xl border border-slate-700/70 bg-slate-900/60 px-3 py-3 text-left transition-colors hover:border-indigo-400/40 hover:bg-slate-900"
+                    >
+                      <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-200">
+                        <Users className="h-4 w-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-white">Team Availability</p>
+                        <p className="text-xs text-slate-400">Review shared free slots before sending invites.</p>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      className="flex w-full items-center gap-3 rounded-2xl border border-slate-700/70 bg-slate-900/60 px-3 py-3 text-left transition-colors hover:border-indigo-400/40 hover:bg-slate-900"
+                    >
+                      <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500/15 text-amber-200">
+                        <Video className="h-4 w-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-white">Meeting Defaults</p>
+                        <p className="text-xs text-slate-400">Choose duration, reminders, and meeting style.</p>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      className="flex w-full items-center gap-3 rounded-2xl border border-slate-700/70 bg-slate-900/60 px-3 py-3 text-left transition-colors hover:border-indigo-400/40 hover:bg-slate-900"
+                    >
+                      <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-fuchsia-500/15 text-fuchsia-200">
+                        <UserCog className="h-4 w-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-white">Profile & Timezone</p>
+                        <p className="text-xs text-slate-400">Update identity details and how times are displayed.</p>
+                      </div>
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="mt-3 flex w-full items-center justify-center gap-2 rounded-2xl border border-slate-600 bg-slate-900 px-4 py-2.5 text-sm font-medium text-slate-200 transition-colors hover:border-red-400/40 hover:bg-red-500/10 hover:text-white"
+                  >
+                    <LogOut className="h-4 w-4" />
+                    Sign Out
+                  </button>
+                </div>
+              )}
             </div>
 
             <button onClick={() => setIsSidebarOpen(true)} className="bg-indigo-600 text-white font-semibold px-4 py-2 rounded-xl hover:bg-indigo-500 transition-colors shadow-lg shadow-indigo-600/20 flex items-center gap-2 text-sm">
               <span className="text-lg leading-none">+</span> Add event
-            </button>
-            
-            <button
-              onClick={handleLogout}
-              className="text-slate-400 hover:text-white text-sm font-medium px-3 py-2 rounded-lg hover:bg-slate-800 transition-colors"
-            >
-              Sign Out
             </button>
             
             <div className="w-9 h-9 rounded-full bg-indigo-600 flex items-center justify-center text-white text-sm font-bold overflow-hidden border border-indigo-400/30">
