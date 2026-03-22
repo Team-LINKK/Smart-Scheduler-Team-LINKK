@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Button } from '@/components/ui/button';
 import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
 
@@ -82,11 +83,11 @@ export default function ProposeTimeModal({ isOpen, onClose, userId, eventId, eve
             <h3 className="text-xl font-bold text-white">Suggest a New Time</h3>
             <p className="text-sm text-indigo-300 mt-1">For: {eventTitle}</p>
           </div>
-          <button onClick={onClose} className="text-slate-400 hover:text-white transition-colors">
+          <Button type="button" size="icon" variant="ghost" onClick={onClose} className="text-slate-400 hover:text-white">
             <svg className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
             </svg>
-          </button>
+          </Button>
         </div>
 
         {error && (
@@ -135,20 +136,17 @@ export default function ProposeTimeModal({ isOpen, onClose, userId, eventId, eve
           </div>
 
           <div className="flex gap-3 mt-6 pt-4 border-t border-slate-700">
-            <button
-              type="button"
-              onClick={onClose}
-              className="flex-1 px-4 py-2.5 bg-slate-700 hover:bg-slate-600 text-white font-semibold rounded-xl transition-colors text-sm"
-            >
+            <Button type="button" className="min-w-0 flex-1 text-sm font-semibold" onClick={onClose}>
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
               type="submit"
+              variant="solid"
               disabled={isSubmitting}
-              className="flex-1 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-semibold rounded-xl shadow-lg shadow-indigo-600/20 transition-all text-sm disabled:opacity-50"
+              className="min-w-0 flex-1 text-sm font-semibold disabled:opacity-50"
             >
               {isSubmitting ? 'Sending...' : 'Send Proposal'}
-            </button>
+            </Button>
           </div>
         </form>
       </div>

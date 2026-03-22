@@ -6,6 +6,7 @@ import { useOnClickOutside } from "usehooks-ts";
 import type { LucideIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 
 interface Tab {
   title: string;
@@ -28,7 +29,9 @@ interface ExpandableTabsProps {
   onChange?: (index: number | null) => void;
 }
 
-const buttonVariants = {
+const MotionButton = motion(Button);
+
+const tabMotionVariants = {
   initial: {
     gap: 0,
     paddingLeft: ".5rem",
@@ -88,10 +91,10 @@ export function ExpandableTabs({
 
         const Icon = tab.icon;
         return (
-          <motion.button
+          <MotionButton
             key={tab.title}
             type="button"
-            variants={buttonVariants}
+            variants={tabMotionVariants}
             initial={false}
             animate="animate"
             custom={selected === index}
@@ -119,7 +122,7 @@ export function ExpandableTabs({
                 </motion.span>
               )}
             </AnimatePresence>
-          </motion.button>
+          </MotionButton>
         );
       })}
     </div>

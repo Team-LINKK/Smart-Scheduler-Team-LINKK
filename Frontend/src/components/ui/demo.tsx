@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 
 import { ExpandableTabs } from "@/components/ui/expandable-tabs";
+import { Button } from "@/components/ui/neon-button";
 
 function DefaultDemo() {
   const tabs = [
@@ -49,4 +50,30 @@ function CustomColorDemo() {
   );
 }
 
-export { CustomColorDemo, DefaultDemo };
+function NeonButtonDefault() {
+  return (
+    <div className="flex flex-col gap-3">
+      <Button>Button</Button>
+      <NeonWithNoNeon />
+      <NeonSolid />
+    </div>
+  );
+}
+
+function NeonWithNoNeon() {
+  return (
+    <div className="flex flex-col gap-2">
+      <Button neon={false}>normal button</Button>
+    </div>
+  );
+}
+
+function NeonSolid() {
+  return (
+    <div className="flex flex-col gap-2">
+      <Button variant="solid">solid</Button>
+    </div>
+  );
+}
+
+export { CustomColorDemo, DefaultDemo, NeonButtonDefault, NeonSolid, NeonWithNoNeon };

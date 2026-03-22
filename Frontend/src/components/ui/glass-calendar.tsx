@@ -12,6 +12,7 @@ import {
 } from 'date-fns';
 import { motion } from 'framer-motion';
 import { cn } from '@/lib/utils';
+import { Button } from '@/components/ui/button';
 
 interface Day {
   date: Date;
@@ -86,25 +87,16 @@ export const GlassCalendar = React.forwardRef<HTMLDivElement, GlassCalendarProps
 
         <div className="flex items-center justify-between">
           <div className="flex items-center space-x-1 rounded-lg bg-black/20 p-1">
-            <button
-              type="button"
-              className="rounded-md bg-white px-4 py-1 text-xs font-bold text-black shadow-md"
-            >
+            <Button type="button" variant="solid" size="sm" className="text-xs font-bold shadow-md">
               Weekly
-            </button>
-            <button
-              type="button"
-              className="rounded-md px-4 py-1 text-xs font-semibold text-white/60 transition-colors hover:text-white"
-            >
+            </Button>
+            <Button type="button" variant="ghost" size="sm" className="text-xs font-semibold text-white/70 hover:text-white">
               Monthly
-            </button>
+            </Button>
           </div>
-          <button
-            type="button"
-            className="rounded-full p-2 text-white/70 transition-colors hover:bg-black/20"
-          >
+          <Button type="button" size="icon" variant="ghost" className="text-white/70 hover:text-white">
             <Settings className="h-5 w-5" />
-          </button>
+          </Button>
         </div>
 
         <div className="my-6 flex items-center justify-between">
@@ -118,20 +110,12 @@ export const GlassCalendar = React.forwardRef<HTMLDivElement, GlassCalendarProps
             {format(currentMonth, 'MMMM')}
           </motion.p>
           <div className="flex items-center space-x-2">
-            <button
-              type="button"
-              onClick={() => setCurrentMonth(subMonths(currentMonth, 1))}
-              className="rounded-full p-1 text-white/70 transition-colors hover:bg-black/20"
-            >
+            <Button type="button" size="icon" variant="ghost" onClick={() => setCurrentMonth(subMonths(currentMonth, 1))} className="text-white/70 hover:text-white">
               <ChevronLeft className="h-5 w-5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setCurrentMonth(addMonths(currentMonth, 1))}
-              className="rounded-full p-1 text-white/70 transition-colors hover:bg-black/20"
-            >
+            </Button>
+            <Button type="button" size="icon" variant="ghost" onClick={() => setCurrentMonth(addMonths(currentMonth, 1))} className="text-white/70 hover:text-white">
               <ChevronRight className="h-5 w-5" />
-            </button>
+            </Button>
           </div>
         </div>
 
@@ -145,23 +129,21 @@ export const GlassCalendar = React.forwardRef<HTMLDivElement, GlassCalendarProps
                 <span className="text-xs font-bold text-white/50">
                   {format(day.date, 'E').charAt(0)}
                 </span>
-                <button
+                <Button
                   type="button"
+                  variant={day.isSelected ? 'solid' : 'ghost'}
+                  size="sm"
                   onClick={() => handleDateClick(day.date)}
                   className={cn(
-                    'relative flex h-8 w-8 items-center justify-center rounded-full text-sm font-semibold transition-all duration-200',
-                    {
-                      'bg-gradient-to-br from-pink-500 to-orange-400 text-white shadow-lg': day.isSelected,
-                      'hover:bg-white/20': !day.isSelected,
-                      'text-white': !day.isSelected,
-                    }
+                    'relative h-8 w-8 p-0 text-sm font-semibold',
+                    !day.isSelected && 'text-white hover:bg-white/10'
                   )}
                 >
                   {day.isToday && !day.isSelected && (
                     <span className="absolute bottom-1 h-1 w-1 rounded-full bg-pink-400" />
                   )}
                   {getDate(day.date)}
-                </button>
+                </Button>
               </div>
             ))}
           </div>
@@ -170,20 +152,14 @@ export const GlassCalendar = React.forwardRef<HTMLDivElement, GlassCalendarProps
         <div className="mt-6 h-px bg-white/20" />
 
         <div className="mt-4 flex items-center justify-between space-x-4">
-          <button
-            type="button"
-            className="flex items-center space-x-2 text-sm font-medium text-white/70 transition-colors hover:text-white"
-          >
+          <Button type="button" variant="ghost" size="sm" className="gap-2 text-sm font-medium text-white/70 hover:text-white">
             <Edit2 className="h-4 w-4" />
             <span>Add a note...</span>
-          </button>
-          <button
-            type="button"
-            className="flex items-center space-x-2 rounded-lg bg-black/20 px-3 py-2 text-xs font-bold text-white shadow-md transition-colors hover:bg-black/30"
-          >
+          </Button>
+          <Button type="button" variant="solid" size="sm" className="gap-2 text-xs font-bold shadow-md">
             <Plus className="h-4 w-4" />
             <span>New Event</span>
-          </button>
+          </Button>
         </div>
       </div>
     );
