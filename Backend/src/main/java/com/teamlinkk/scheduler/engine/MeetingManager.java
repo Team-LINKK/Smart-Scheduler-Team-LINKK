@@ -20,6 +20,8 @@ import com.teamlinkk.scheduler.enums.MeetingState;
 import com.teamlinkk.scheduler.enums.Priority;
 import com.teamlinkk.scheduler.models.Event;
 import com.teamlinkk.scheduler.models.EventParticipant; 
+import com.teamlinkk.scheduler.models.GroupMeeting;
+import com.teamlinkk.scheduler.models.OneOnOneMeeting;
 import com.teamlinkk.scheduler.models.TimeSlot;
 import com.teamlinkk.scheduler.models.User;
 import com.teamlinkk.scheduler.exception.ScheduleConflictException;
@@ -47,6 +49,7 @@ public class MeetingManager {
                 .orElseThrow(() -> new IllegalArgumentException("Organizer not found"));
 
         event.setOrganizer(organizer);
+        validateNoSelfInvitation(event, organizer);
         TimeSlot slot = new TimeSlot(event.getStartTime(), event.getEndTime());
         List<Event> conflictingEvents = eventRepository.findOverlappingEvents(organizer.getId(), slot.getStart(), slot.getEnd());
         Map<String, Object> response = new HashMap<>();
@@ -85,6 +88,7 @@ public class MeetingManager {
         User organizer = userRepository.findById(event.getOrganizer().getId())
                 .orElseThrow(() -> new IllegalArgumentException("Organizer not found"));
         event.setOrganizer(organizer);
+        validateNoSelfInvitation(event, organizer);
         event.setStatus(MeetingState.PENDING);
 
         boolean rescuedPrioritized = event.isPrioritized(); 
@@ -108,6 +112,7 @@ public class MeetingManager {
         User organizer = userRepository.findById(event.getOrganizer().getId())
                 .orElseThrow(() -> new IllegalArgumentException("Organizer not found"));
         event.setOrganizer(organizer);
+        validateNoSelfInvitation(event, organizer);
 
         TimeSlot slot = new TimeSlot(event.getStartTime(), event.getEndTime());
         List<Event> conflictingEvents = eventRepository.findOverlappingEvents(organizer.getId(), slot.getStart(), slot.getEnd());
@@ -183,6 +188,37 @@ public class MeetingManager {
                 }
             }
         }
+    }
+
+    private void validateNoSelfInvitation(Event event, User organizer) {
+        if (!(event instanceof OneOnOneMeeting) && !(event instanceof GroupMeeting)) {
+            return;
+        }
+
+        String organizerEmail = organizer.getEmail() == null ? "" : organizer.getEmail().trim().toLowerCase();
+        if (organizerEmail.isEmpty()) {
+            return;
+        }
+
+        if (containsEmail(event.getGuestEmails(), organizerEmail)
+                || containsEmail(event.getMandatoryGuestEmails(), organizerEmail)) {
+            throw new IllegalArgumentException("Organizer email cannot be added as a guest.");
+        }
+    }
+
+    private boolean containsEmail(List<String> emails, String targetEmail) {
+        if (emails == null || targetEmail == null || targetEmail.isEmpty()) {
+            return false;
+        }
+
+        for (String email : emails) {
+            String normalizedEmail = email == null ? "" : email.trim().toLowerCase();
+            if (targetEmail.equals(normalizedEmail)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // =========================================================================

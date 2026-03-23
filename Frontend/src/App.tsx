@@ -4,7 +4,7 @@ import Login from './components/Login';
 import Register from './components/Register';
 import CalendarGrid from './components/CalendarGrid';
 import Sidebar from './components/Sidebar';
-import ProposeTimeModal from './components/ProposeTimeModal'; 
+import ProposeTimeModal from './components/ProposeTimeModal';
 import ShaderBackground from '@/components/ui/shader-background';
 import { ExpandableTabs } from '@/components/ui/expandable-tabs';
 import { Button } from '@/components/ui/button';
@@ -42,7 +42,7 @@ interface AlertItem {
 
 function App() {
   const [isLoggedIn, setIsLoggedIn] = useState(false);
-  const [currentUser, setCurrentUser] = useState<User | null>(null); 
+  const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [events, setEvents] = useState<EventItem[]>([]);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [viewMode, setViewMode] = useState('Month');
@@ -51,12 +51,12 @@ function App() {
   const [searchResults, setSearchResults] = useState<User[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [selectedRequestUser, setSelectedRequestUser] = useState<User | null>(null);
-  
+
   const [pendingRequests, setPendingRequests] = useState<EventItem[]>([]);
-  const [proposals, setProposals] = useState<ProposalItem[]>([]); 
+  const [proposals, setProposals] = useState<ProposalItem[]>([]);
   const [reminders, setReminders] = useState<EventItem[]>([]);
   const [alerts, setAlerts] = useState<AlertItem[]>([]);
-  
+
   const [isNotificationOpen, setIsNotificationOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const navPanelsRef = useRef<HTMLDivElement | null>(null);
@@ -78,7 +78,7 @@ function App() {
   );
 
   const fetchEvents = async (userToFetch: User | null = currentUser) => {
-    if (!userToFetch || !userToFetch.id) return; 
+    if (!userToFetch || !userToFetch.id) return;
 
     try {
       const [allMeetingsRes, requestsRes, confirmedRes, proposalsRes, alertsRes] = await Promise.all([
@@ -92,7 +92,7 @@ function App() {
       let allMeetings: EventItem[] = allMeetingsRes.ok ? await allMeetingsRes.json() : [];
       let myConfirmedGuestEvents: EventItem[] = confirmedRes.ok ? await confirmedRes.json() : [];
       let pendingRequestEvents: EventItem[] = requestsRes.ok ? await requestsRes.json() : [];
-      
+
       if (proposalsRes.ok) setProposals(await proposalsRes.json() as ProposalItem[]);
       if (alertsRes.ok) setAlerts(await alertsRes.json() as AlertItem[]);
 
@@ -144,9 +144,9 @@ function App() {
   // --- UI FIX: INSTANT CLICK FEEDBACK & ALERTS ---
   const handleInvitationResponse = async (eventId: number | string, action: string) => {
     if (!currentUser || !currentUser.id) return;
-    
+
     // SNAP THE DROPDOWN SHUT INSTANTLY SO IT FEELS LIKE A CLICK!
-    setIsNotificationOpen(false); 
+    setIsNotificationOpen(false);
 
     try {
       const response = await fetch(`http://localhost:8080/meetings/requests/${currentUser.id}/respond/${eventId}?action=${action}`, {
@@ -229,9 +229,9 @@ function App() {
     if (savedUser) {
       try {
         const user = JSON.parse(savedUser);
-        setIsLoggedIn(true); setCurrentUser(user); fetchEvents(user);    
+        setIsLoggedIn(true); setCurrentUser(user); fetchEvents(user);
       } catch (error) {
-        handleLogout(); 
+        handleLogout();
       }
     }
   }, []);
@@ -286,12 +286,12 @@ function App() {
     <div className="min-h-screen bg-slate-950 flex justify-center relative overflow-hidden">
       <ShaderBackground />
       <div className="w-full max-w-7xl bg-slate-900/80 backdrop-blur-[2px] overflow-hidden flex flex-col relative z-10">
-        
+
         {/* Navbar */}
         <div className="flex justify-between items-center bg-slate-900 px-6 py-4 border-b border-slate-800">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center shadow-lg shadow-indigo-500/20">
-              <svg className="w-5 h-5 text-white" fill="currentColor" viewBox="0 0 24 24"><path d="M19 4h-1V2h-2v2H8V2H6v2H5a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2V6a2 2 0 00-2-2zm0 16H5V10h14v10zm0-12H5V6h14v2z"/></svg>
+              <svg className="w-5 h-5 text-white" fill="currentColor" viewBox="0 0 24 24"><path d="M19 4h-1V2h-2v2H8V2H6v2H5a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2V6a2 2 0 00-2-2zm0 16H5V10h14v10zm0-12H5V6h14v2z" /></svg>
             </div>
             <div>
               <h1 className="text-lg font-bold text-white leading-tight">Smart Scheduler</h1>
@@ -344,7 +344,7 @@ function App() {
                   </div>
 
                   <div className="max-h-[32rem] overflow-y-auto">
-                    
+
                     {/* --- NEW: RED ALERT SECTION --- */}
                     {alerts.length > 0 && (
                       <div className="px-4 py-3 border-b border-slate-700/70">
@@ -373,7 +373,7 @@ function App() {
                               <p className="text-xs text-slate-400 mt-0.5">Guest: <span className="text-white font-semibold">{prop.guestName}</span> suggested a new time:</p>
                               <div className="bg-slate-800/80 border border-emerald-500/30 rounded px-2 py-1.5 mt-2 mb-3">
                                 <p className="text-[11px] font-bold text-emerald-400 text-center">
-                                  {new Date(prop.proposedStart).toLocaleString([], {weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute:'2-digit'})}
+                                  {new Date(prop.proposedStart).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
                                 </p>
                               </div>
                               <div className="flex gap-2">
@@ -382,7 +382,7 @@ function App() {
                                 </Button>
                                 <Button size="sm" className="min-w-0 flex-1 text-[10px] font-bold" onClick={() => {
                                   setIsNotificationOpen(false); // Snap shut
-                                  fetch(`http://localhost:8080/meetings/cancel/${prop.eventId}`, {method: 'DELETE'}).then(()=>fetchEvents(currentUser));
+                                  fetch(`http://localhost:8080/meetings/cancel/${prop.eventId}`, { method: 'DELETE' }).then(() => fetchEvents(currentUser));
                                 }}>
                                   Cancel Meeting
                                 </Button>
@@ -521,7 +521,7 @@ function App() {
             <Button variant="solid" className="gap-2 text-sm font-semibold" type="button" onClick={() => setIsSidebarOpen(true)}>
               <span className="text-lg leading-none">+</span> Add event
             </Button>
-            
+
             <div className="w-9 h-9 rounded-full bg-indigo-600 flex items-center justify-center text-white text-sm font-bold overflow-hidden border border-indigo-400/30">
               {currentUser?.profileImage ? (
                 <img
@@ -557,13 +557,13 @@ function App() {
         />
 
         {/* Async Negotiation Modal */}
-        <ProposeTimeModal 
-          isOpen={isProposeModalOpen} 
-          onClose={() => setIsProposeModalOpen(false)} 
-          userId={currentUser?.id} 
-          eventId={selectedEventForProposal?.id} 
-          eventTitle={selectedEventForProposal?.title} 
-          onSuccess={() => fetchEvents(currentUser)} 
+        <ProposeTimeModal
+          isOpen={isProposeModalOpen}
+          onClose={() => setIsProposeModalOpen(false)}
+          userId={currentUser?.id}
+          eventId={selectedEventForProposal?.id}
+          eventTitle={selectedEventForProposal?.title}
+          onSuccess={() => fetchEvents(currentUser)}
         />
       </div>
     </div>
