@@ -22,6 +22,7 @@ public interface EventRepository extends JpaRepository<Event, Long> {
     @Query("SELECT CASE WHEN COUNT(e) > 0 THEN true ELSE false END " +
            "FROM Event e " +
            "WHERE e.organizer.id = :organizerId " +
+           "AND e.status <> com.teamlinkk.scheduler.enums.MeetingState.CANCELLED " +
            "AND NOT (e.endTime <= :start OR e.startTime >= :end)")
     boolean existsOverlappingEvent(@Param("organizerId") long organizerId,
                                    @Param("start") LocalDateTime start,
@@ -32,6 +33,7 @@ public interface EventRepository extends JpaRepository<Event, Long> {
      */
     @Query("SELECT e FROM Event e " +
            "WHERE e.organizer.id = :organizerId " +
+           "AND e.status <> com.teamlinkk.scheduler.enums.MeetingState.CANCELLED " +
            "AND NOT (e.endTime <= :start OR e.startTime >= :end)")
     List<Event> findOverlappingEvents(@Param("organizerId") long organizerId,
                                       @Param("start") LocalDateTime start,

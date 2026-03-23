@@ -40,7 +40,8 @@ public class MeetingManager {
     }
 
     public boolean checkAvailability(@NonNull User user, @NonNull TimeSlot timeSlot) {
-        return !eventRepository.existsOverlappingEvent(user.getId(), timeSlot.getStart(), timeSlot.getEnd());
+        List<Event> overlappingEvents = eventRepository.findOverlappingEvents(user.getId(), timeSlot.getStart(), timeSlot.getEnd());
+        return excludeCancelledEvents(overlappingEvents).isEmpty();
     }
 
     @SuppressWarnings("null")
@@ -51,7 +52,9 @@ public class MeetingManager {
         event.setOrganizer(organizer);
         validateNoSelfInvitation(event, organizer);
         TimeSlot slot = new TimeSlot(event.getStartTime(), event.getEndTime());
-        List<Event> conflictingEvents = eventRepository.findOverlappingEvents(organizer.getId(), slot.getStart(), slot.getEnd());
+        List<Event> conflictingEvents = excludeCancelledEvents(
+            eventRepository.findOverlappingEvents(organizer.getId(), slot.getStart(), slot.getEnd())
+        );
         Map<String, Object> response = new HashMap<>();
 
         if (conflictingEvents.isEmpty()) {
@@ -115,7 +118,9 @@ public class MeetingManager {
         validateNoSelfInvitation(event, organizer);
 
         TimeSlot slot = new TimeSlot(event.getStartTime(), event.getEndTime());
-        List<Event> conflictingEvents = eventRepository.findOverlappingEvents(organizer.getId(), slot.getStart(), slot.getEnd());
+        List<Event> conflictingEvents = excludeCancelledEvents(
+            eventRepository.findOverlappingEvents(organizer.getId(), slot.getStart(), slot.getEnd())
+        );
 
         for (Event existingEvent : conflictingEvents) {
             int comparison = comparePriority(event.getPriority(), existingEvent.getPriority());
@@ -219,6 +224,16 @@ public class MeetingManager {
         }
 
         return false;
+    }
+
+    private List<Event> excludeCancelledEvents(List<Event> events) {
+        if (events == null || events.isEmpty()) {
+            return List.of();
+        }
+
+        return events.stream()
+                .filter(e -> e != null && e.getStatus() != MeetingState.CANCELLED)
+                .toList();
     }
 
     // =========================================================================
