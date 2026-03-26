@@ -15,6 +15,10 @@ interface CalendarEvent {
   startTime?: string;
   endTime?: string;
   priority?: 'HIGH' | 'MEDIUM' | 'LOW' | string;
+  status?: string; 
+  eventType?: string; // We will use this to fix the Grey logic!
+  guestEmails?: string[]; 
+  mandatoryGuestEmails?: string[];
   organizer?: CalendarUser;
   _isPendingRequest?: boolean;
 }
@@ -33,6 +37,113 @@ interface CalendarGridProps {
   onUserUpdated?: (fields: Partial<CalendarUser>) => void;
 }
 
+// --- The Smarter Theme Engine (FIXED) ---
+const getPendingTheme = () => ({
+  cardBg: 'border-l-slate-400 bg-slate-500/20 border border-slate-500/40 border-dashed opacity-80',
+  dotColor: 'bg-slate-400',
+  badgeBg: 'bg-slate-500/20 border-slate-500/40 text-slate-300',
+  pillBg: 'bg-slate-500/20 border-slate-500/40 text-slate-300',
+  textColor: 'text-slate-300',
+  ringColor: 'ring-slate-700',
+  label: 'PENDING'
+});
+
+const getEventTheme = (evt: CalendarEvent) => {
+  // 1. If it's an inbound invite waiting for YOUR response, it is always Pending (Grey)
+  if (evt._isPendingRequest) {
+    return getPendingTheme();
+  }
+
+  // 2. Identify if it's personal. We rely on eventType first. If that fails, we check guest length.
+  // We also check if the title literally says "Personal" just as a safe fallback!
+  const isPersonalBlock = evt.eventType === 'PERSONAL' || 
+                         (evt.guestEmails && evt.guestEmails.length === 0) ||
+                         evt.title.toLowerCase().includes('personal');
+
+  // 3. If YOU organized it, and it HAS guests (not personal), and the backend says PENDING -> Make it Grey
+  if (evt.status === 'PENDING' && !isPersonalBlock) {
+    return getPendingTheme();
+  }
+
+  // 4. Otherwise (it's confirmed OR it's a personal block), use normal Priority Colors!
+  switch (evt.priority) {
+    case 'HIGH': return {
+      cardBg: 'border-l-rose-400 bg-rose-500/15 border border-transparent',
+      dotColor: 'bg-rose-400',
+      badgeBg: 'bg-rose-500/15 border-rose-500/30 text-rose-300',
+      pillBg: 'bg-rose-500/10 border-rose-500/20 text-rose-200',
+      textColor: 'text-white',
+      ringColor: 'ring-rose-900',
+      label: 'HIGH'
+    };
+    case 'MEDIUM': return {
+      cardBg: 'border-l-amber-400 bg-amber-500/15 border border-transparent',
+      dotColor: 'bg-amber-400',
+      badgeBg: 'bg-amber-500/15 border-amber-500/30 text-amber-300',
+      pillBg: 'bg-amber-500/10 border-amber-500/20 text-amber-200',
+      textColor: 'text-white',
+      ringColor: 'ring-amber-900',
+      label: 'MEDIUM'
+    };
+    default: return { // LOW
+      cardBg: 'border-l-sky-400 bg-sky-500/15 border border-transparent',
+      dotColor: 'bg-sky-400',
+      badgeBg: 'bg-sky-500/15 border-sky-500/30 text-sky-300',
+      pillBg: 'bg-sky-500/10 border-sky-500/20 text-sky-200',
+      textColor: 'text-white',
+      ringColor: 'ring-sky-900',
+      label: 'LOW'
+    };
+  }
+};
+
+// --- The Apple-Style Living Time Line ---
+const CurrentTimeLine = () => {
+  const [now, setNow] = useState(new Date());
+
+  useEffect(() => {
+    const intervalId = setInterval(() => setNow(new Date()), 60000);
+    return () => clearInterval(intervalId);
+  }, []);
+
+  const decimalHours = now.getHours() + now.getMinutes() / 60;
+  if (decimalHours < 7 || decimalHours > 20) return null; 
+  const topPositionRem = (decimalHours - 7) * 5;
+
+  return (
+    <div 
+      className="absolute left-0 right-0 z-20 pointer-events-none flex items-center"
+      style={{ top: `${topPositionRem}rem`, transform: 'translateY(-50%)' }}
+    >
+      <div className="w-2.5 h-2.5 rounded-full bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.8)] -ml-1.5" />
+      <div className="flex-grow h-[2px] bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.8)]" />
+    </div>
+  );
+};
+
+// --- The Apple-Style Axis Time Pill ---
+const CurrentTimeAxisPill = () => {
+  const [now, setNow] = useState(new Date());
+
+  useEffect(() => {
+    const intervalId = setInterval(() => setNow(new Date()), 60000);
+    return () => clearInterval(intervalId);
+  }, []);
+
+  const decimalHours = now.getHours() + now.getMinutes() / 60;
+  if (decimalHours < 7 || decimalHours > 20) return null; 
+  const topPositionRem = 4.5 + (decimalHours - 7) * 5;
+
+  return (
+    <div 
+      className="absolute right-2 z-30 bg-red-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-md shadow-md transform -translate-y-1/2"
+      style={{ top: `${topPositionRem}rem` }}
+    >
+      {now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+    </div>
+  );
+};
+
 function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDeleted, onUserUpdated }: CalendarGridProps) {
   
   const [displayDate, setDisplayDate] = useState(new Date());
@@ -48,6 +159,31 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
   const [friendRequests, setFriendRequests] = useState<CalendarUser[]>([]);
 
   const actualToday = new Date();
+
+  // --- NEW: Participant Subtitle Helper ---
+  const getParticipantText = (evt: CalendarEvent) => {
+    const isPersonal = evt.eventType === 'PERSONAL' || (!evt.guestEmails?.length && !evt.eventType);
+    if (isPersonal) return 'Personal';
+    
+    const guests = evt.guestEmails || [];
+    
+    // If it's a 1-on-1, identify the other person dynamically
+    if (evt.eventType === 'ONE_ON_ONE' || guests.length === 1) {
+      const isOrganizer = String(evt.organizer?.id) === String(currentUser?.id);
+      if (isOrganizer) {
+        return `with ${guests[0]?.split('@')[0] || 'Guest'}`;
+      } else {
+        return `with ${evt.organizer?.name?.split(' ')[0] || evt.organizer?.email?.split('@')[0] || 'Organizer'}`;
+      }
+    }
+    
+    // If it's a group
+    if (guests.length > 1 || evt.eventType === 'GROUP') {
+      return `${guests.length + 1} Attendees`;
+    }
+
+    return '';
+  };
 
   // ===== Month view calculations =====
   const currentMonth = displayDate.getMonth(); 
@@ -81,24 +217,6 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
   const timeSlots = Array.from({ length: 13 }, (_, i) => i + 7);
   const socialStorageKey = currentUser?.id ? `smart_scheduler_social_${currentUser.id}` : null;
 
-  const priorityStyles = {
-    HIGH: {
-      dot: 'bg-rose-400',
-      badge: 'bg-rose-500/15 border-rose-500/30 text-rose-300',
-      card: 'border-l-rose-400 bg-rose-500/[0.06]'
-    },
-    MEDIUM: {
-      dot: 'bg-amber-400',
-      badge: 'bg-amber-500/15 border-amber-500/30 text-amber-300',
-      card: 'border-l-amber-400 bg-amber-500/[0.06]'
-    },
-    LOW: {
-      dot: 'bg-sky-400',
-      badge: 'bg-sky-500/15 border-sky-500/30 text-sky-300',
-      card: 'border-l-sky-400 bg-sky-500/[0.06]'
-    }
-  };
-
   const formatHour = (h: number) => {
     if (h === 0) return '12 AM';
     if (h < 12) return `${h}:00 AM`;
@@ -111,7 +229,6 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
     d1.getMonth() === d2.getMonth() &&
     d1.getFullYear() === d2.getFullYear();
 
-  // Navigation (handles both views)
   const handlePrev = () => {
     if (activeView === 'month') {
       setDisplayDate(new Date(currentYear, currentMonth - 1, 1));
@@ -132,7 +249,6 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
     }
   };
 
-  // Header display text
   const weekEnd = new Date(weekStart);
   weekEnd.setDate(weekEnd.getDate() + 6);
   const headerText = activeView === 'week'
@@ -174,15 +290,12 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
   const mediumCount = upcomingThreeDays.filter((event) => event.priority === 'MEDIUM').length;
   const lowCount = upcomingThreeDays.filter((event) => event.priority === 'LOW').length;
 
-  const getPriorityToken = (priority: string | undefined) => priorityStyles[priority as keyof typeof priorityStyles] || priorityStyles.LOW;
-
   useEffect(() => {
     if (!socialStorageKey) {
       setFriends([]);
       setFriendRequests([]);
       return;
     }
-
     try {
       const savedSocial = localStorage.getItem(socialStorageKey);
       if (!savedSocial) {
@@ -190,7 +303,6 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
         setFriendRequests([]);
         return;
       }
-
       const parsedSocial = JSON.parse(savedSocial);
       setFriends(Array.isArray(parsedSocial.friends) ? parsedSocial.friends : []);
       setFriendRequests(Array.isArray(parsedSocial.friendRequests) ? parsedSocial.friendRequests : []);
@@ -203,7 +315,6 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
 
   useEffect(() => {
     if (!socialStorageKey) return;
-
     localStorage.setItem(
       socialStorageKey,
       JSON.stringify({
@@ -215,23 +326,19 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
 
   const handleFriendSearch = async (query: string) => {
     setFriendSearchQuery(query);
-
     if (!query.trim() || !currentUser?.id) {
       setFriendSearchResults([]);
       return;
     }
-
     setIsFriendSearching(true);
     try {
       const response = await fetch(
         `http://localhost:8080/users/search?query=${encodeURIComponent(query)}&excludeUserId=${currentUser.id}`
       );
-
       if (!response.ok) {
         setFriendSearchResults([]);
         return;
       }
-
       const users: CalendarUser[] = await response.json();
       const friendIds = new Set(friends.map((friend) => String(friend.id)));
       const requestIds = new Set(friendRequests.map((request) => String(request.id)));
@@ -239,7 +346,6 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
       const filteredUsers = users.filter(
         (user: CalendarUser) => !friendIds.has(String(user.id)) && !requestIds.has(String(user.id))
       );
-
       setFriendSearchResults(filteredUsers);
     } catch (error) {
       console.error('Failed to search users for friends:', error);
@@ -251,11 +357,9 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
 
   const sendFriendRequest = (user: CalendarUser) => {
     if (!user?.id) return;
-
     const alreadyFriend = friends.some((friend) => String(friend.id) === String(user.id));
     const requestExists = friendRequests.some((request) => String(request.id) === String(user.id));
     if (alreadyFriend || requestExists) return;
-
     setFriendRequests((previous) => [...previous, user]);
     setFriendSearchResults((previous) => previous.filter((candidate) => String(candidate.id) !== String(user.id)));
   };
@@ -263,12 +367,10 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
   const approveFriendRequest = (userId: number | string) => {
     const userToApprove = friendRequests.find((request) => String(request.id) === String(userId));
     if (!userToApprove) return;
-
     setFriends((previous) => {
       const exists = previous.some((friend) => String(friend.id) === String(userId));
       return exists ? previous : [...previous, userToApprove];
     });
-
     setFriendRequests((previous) => previous.filter((request) => String(request.id) !== String(userId)));
   };
 
@@ -289,7 +391,6 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
     reader.readAsDataURL(selectedFile);
   };
 
-  // 1. User clicks the DAY -> Opens the List
   const handleDayBoxClick = (eventsForThisDay: CalendarEvent[], dayDate: Date) => {
     if (eventsForThisDay.length > 0) {
       setSelectedDayEvents({
@@ -299,10 +400,9 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
     }
   };
 
-  // 2. User clicks an EVENT TITLE in the list -> Opens Details
   const handleEventClick = (eventTarget: CalendarEvent) => {
-    setSelectedDayEvents(null); // Close the list
-    setSelectedEvent(eventTarget); // Open the details
+    setSelectedDayEvents(null); 
+    setSelectedEvent(eventTarget); 
   };
 
   const executeDelete = async () => {
@@ -323,14 +423,6 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
     }
   };
 
-  const getPriorityStyle = (priority: string | undefined) => {
-    switch (priority) {
-      case 'HIGH': return 'border-rose-500 bg-rose-500/20 text-rose-300';
-      case 'MEDIUM': return 'border-amber-500 bg-amber-500/20 text-amber-300';
-      default: return 'border-emerald-500 bg-emerald-500/20 text-emerald-300';
-    }
-  };
-
   const dashboardHeaderText = `Next 3 Days • ${todayStart.toLocaleDateString('default', { month: 'short', day: 'numeric' })} - ${threeDayEnd.toLocaleDateString('default', { month: 'short', day: 'numeric' })}`;
   const isDashboardView = activeView === 'dashboard';
 
@@ -340,6 +432,17 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
       {/* HEADER */}
       <div className="px-6 pt-5 pb-4 flex justify-between items-center">
         <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            onClick={() => setDisplayDate(new Date())}
+            disabled={isDashboardView}
+            className={`rounded-xl border border-slate-700/50 mr-2 ${isDashboardView ? 'cursor-not-allowed opacity-40' : 'text-slate-300 hover:text-white hover:bg-slate-800'}`}
+          >
+            Today
+          </Button>
+
           <Button
             type="button"
             size="icon"
@@ -432,24 +535,25 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
                       <p className="text-xs font-bold tracking-widest uppercase text-indigo-300 mb-3">{dayGroup.label}</p>
                       <div className="space-y-2">
                         {dayGroup.events.map((event: CalendarEvent) => {
-                          const token = getPriorityToken(event.priority);
+                          const theme = getEventTheme(event);
                           const eventStart = new Date(event.startTime ?? 0);
                           const eventEnd = event.endTime ? new Date(event.endTime) : null;
                           return (
                             <div
                               key={event.id}
-                              className={`rounded-xl border border-slate-700/60 border-l-[3px] px-3 py-2 ${token.card}`}
+                              className={`rounded-xl border-l-[3px] px-3 py-2 ${theme.cardBg}`}
                             >
                               <div className="flex flex-wrap items-center justify-between gap-2">
                                 <div className="flex items-center gap-2 min-w-0">
-                                  <span className={`w-2 h-2 rounded-full flex-shrink-0 ${token.dot}`} />
-                                  <p className="text-sm font-semibold text-white truncate">{event.title}</p>
+                                  <span className={`w-2 h-2 rounded-full flex-shrink-0 ${theme.dotColor}`} />
+                                  <p className={`text-sm font-semibold truncate ${theme.textColor}`}>{event.title}</p>
                                 </div>
-                                <span className={`text-[10px] font-bold px-2 py-1 rounded-full border ${token.badge}`}>
-                                  {event.priority || 'LOW'}
+                                <span className={`text-[10px] font-bold px-2 py-1 rounded-full border ${theme.badgeBg}`}>
+                                  {theme.label}
                                 </span>
                               </div>
-                              <p className="text-xs text-slate-400 mt-1">
+                              <p className="text-[11px] text-slate-400 mt-1 font-medium">{getParticipantText(event)}</p>
+                              <p className="text-[10px] text-slate-500 mt-0.5">
                                 {eventStart.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true })}
                                 {eventEnd && ` - ${eventEnd.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true })}`}
                               </p>
@@ -485,76 +589,6 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
                   Change profile photo
                 </label>
               </div>
-
-              <div className="rounded-2xl border border-slate-700/50 bg-slate-900/70 p-4">
-                <h3 className="text-sm font-bold text-white">Add Friends</h3>
-                <input
-                  type="text"
-                  value={friendSearchQuery}
-                  onChange={(event) => handleFriendSearch(event.target.value)}
-                  placeholder="Search by name or email"
-                  className="mt-3 w-full border border-slate-700 rounded-xl px-3 py-2 text-sm text-white bg-slate-800 focus:ring-2 focus:ring-indigo-500 focus:border-transparent focus:outline-none placeholder-slate-500"
-                />
-                <div className="mt-3 space-y-2 max-h-44 overflow-y-auto">
-                  {isFriendSearching && <p className="text-xs text-slate-400">Searching users...</p>}
-                  {!isFriendSearching && friendSearchQuery.trim() && friendSearchResults.length === 0 && (
-                    <p className="text-xs text-slate-400">No users found for friend requests.</p>
-                  )}
-                  {!isFriendSearching && friendSearchResults.map((user) => (
-                    <div key={`search-user-${user.id}`} className="rounded-xl border border-slate-700/60 bg-slate-800/70 p-2.5 flex items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="text-sm text-white font-medium truncate">{user.name}</p>
-                        <p className="text-xs text-slate-400 truncate">{user.email}</p>
-                      </div>
-                      <Button type="button" variant="solid" size="sm" className="text-[11px] font-semibold" onClick={() => sendFriendRequest(user)}>
-                        Request
-                      </Button>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="rounded-2xl border border-slate-700/50 bg-slate-900/70 p-4">
-                <h3 className="text-sm font-bold text-white">Friend Requests</h3>
-                <div className="mt-3 space-y-2 max-h-32 overflow-y-auto">
-                  {friendRequests.length === 0 ? (
-                    <p className="text-xs text-slate-400">No pending friend requests.</p>
-                  ) : (
-                    friendRequests.map((requestUser) => (
-                      <div key={`request-${requestUser.id}`} className="rounded-xl border border-slate-700/60 bg-slate-800/70 p-2.5 flex items-center justify-between gap-2">
-                        <div className="min-w-0">
-                          <p className="text-sm text-white font-medium truncate">{requestUser.name}</p>
-                          <p className="text-xs text-slate-400 truncate">{requestUser.email}</p>
-                        </div>
-                        <Button type="button" variant="solid" size="sm" className="text-[11px] font-semibold" onClick={() => approveFriendRequest(requestUser.id)}>
-                          Add
-                        </Button>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
-
-              <div className="rounded-2xl border border-slate-700/50 bg-slate-900/70 p-4">
-                <h3 className="text-sm font-bold text-white">Friends</h3>
-                <div className="mt-3 space-y-2 max-h-36 overflow-y-auto">
-                  {friends.length === 0 ? (
-                    <p className="text-xs text-slate-400">No friends added yet.</p>
-                  ) : (
-                    friends.map((friend) => (
-                      <div key={`friend-${friend.id}`} className="rounded-xl border border-slate-700/60 bg-slate-800/70 p-2.5 flex items-center justify-between gap-2">
-                        <div className="min-w-0">
-                          <p className="text-sm text-white font-medium truncate">{friend.name}</p>
-                          <p className="text-xs text-slate-400 truncate">{friend.email}</p>
-                        </div>
-                        <Button type="button" size="sm" className="text-[11px] font-semibold" onClick={() => removeFriend(friend.id)}>
-                          Remove
-                        </Button>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
             </div>
           </div>
         </div>
@@ -564,14 +598,15 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
       {activeView === 'week' && (
         <div className="px-4 pb-4 flex-grow overflow-y-auto">
           <div className="flex min-h-0">
-            {/* Time labels column */}
-            <div className="w-16 flex-shrink-0">
+            {/* Time labels column WITH AXIS PILL */}
+            <div className="w-16 flex-shrink-0 relative">
               <div className="h-[4.5rem]" />
               {timeSlots.map(hour => (
                 <div key={hour} className="h-20 relative">
                   <span className="absolute -top-2.5 right-3 text-[11px] text-slate-600 font-medium whitespace-nowrap">{formatHour(hour)}</span>
                 </div>
               ))}
+              <CurrentTimeAxisPill />
             </div>
 
             {/* Day columns */}
@@ -583,21 +618,27 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
                 return (
                   <div key={dayIdx} className="flex flex-col min-w-0">
                     {/* Day header */}
-                    <div className={`text-center py-3 border-b transition-colors ${isToday ? 'bg-indigo-500/[0.07] border-indigo-500/20' : 'bg-slate-900/80 border-slate-700/20'}`}>
-                      <p className={`text-[10px] font-bold tracking-widest ${isToday ? 'text-indigo-400' : 'text-slate-500'}`}>{dayLabels[dayIdx]}</p>
-                      <p className={`text-2xl font-bold mt-0.5 ${isToday ? 'text-white' : 'text-slate-400'}`}>{day.getDate()}</p>
-                      {isToday && <div className="w-1.5 h-1.5 rounded-full bg-indigo-400 mx-auto mt-1 shadow-sm shadow-indigo-400/50" />}
+                    <div className={`text-center py-3 border-b transition-colors flex flex-col items-center ${isToday ? 'bg-red-500/[0.04] border-red-500/20' : 'bg-slate-900/80 border-slate-700/20'}`}>
+                      <p className={`text-[10px] font-bold tracking-widest ${isToday ? 'text-red-400' : 'text-slate-500'}`}>{dayLabels[dayIdx]}</p>
+                      
+                      {/* Apple Style Red Circle for Today */}
+                      <div className={`mt-1 w-9 h-9 flex items-center justify-center rounded-full ${isToday ? 'bg-red-500 text-white shadow-lg shadow-red-500/40' : 'text-slate-400'}`}>
+                        <p className="text-xl font-bold">{day.getDate()}</p>
+                      </div>
                     </div>
 
                     {/* Event area */}
                     <div
-                      className={`relative cursor-pointer ${isToday ? 'bg-indigo-500/[0.04]' : 'bg-slate-900/40'}`}
+                      className={`relative cursor-pointer ${isToday ? 'bg-red-500/[0.02]' : 'bg-slate-900/40'}`}
                       style={{ height: `${timeSlots.length * 5}rem` }}
                       onClick={() => handleDayBoxClick(dayEvents, day)}
                     >
                       {timeSlots.map((_, idx) => (
                         <div key={idx} className="absolute left-0 right-0 border-t border-slate-700/30" style={{ top: `${idx * 5}rem` }} />
                       ))}
+
+                      {/* Inject the moving Red Time Line ONLY if this column is today */}
+                      {isToday && <CurrentTimeLine />}
 
                       {dayEvents.map(evt => {
                         const start = new Date(evt.startTime ?? 0);
@@ -608,25 +649,24 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
                         const heightRem = Math.max((endH - startH) * 5, 2.5);
                         if (topRem < 0) return null;
 
-                        const cardBg = evt.priority === 'HIGH'
-                          ? 'border-l-rose-400 bg-rose-500/15'
-                          : evt.priority === 'MEDIUM'
-                          ? 'border-l-amber-400 bg-amber-500/15'
-                          : 'border-l-sky-400 bg-sky-500/15';
-                        const dot = evt.priority === 'HIGH' ? 'bg-rose-400' : evt.priority === 'MEDIUM' ? 'bg-amber-400' : 'bg-sky-400';
+                        const theme = getEventTheme(evt);
 
                         return (
                           <div
                             key={evt.id}
                             onClick={e => { e.stopPropagation(); setSelectedEvent(evt); }}
-                            className={`absolute left-0.5 right-0.5 rounded-lg border-l-[3px] px-2.5 py-1.5 cursor-pointer hover:brightness-125 transition overflow-hidden z-10 backdrop-blur-sm ${cardBg}`}
+                            className={`absolute left-0.5 right-0.5 rounded-lg border-l-[3px] px-2.5 py-1.5 cursor-pointer hover:opacity-100 transition overflow-hidden z-10 backdrop-blur-sm ${theme.cardBg}`}
                             style={{ top: `${topRem}rem`, height: `${heightRem}rem` }}
                           >
                             <div className="flex items-center gap-1.5">
-                              <span className={`w-2 h-2 rounded-full flex-shrink-0 ${dot}`} />
-                              <span className="text-xs font-semibold text-white truncate">{evt.title}</span>
+                              <span className={`w-2 h-2 rounded-full flex-shrink-0 ${theme.dotColor}`} />
+                              <span className={`text-xs font-semibold truncate ${theme.textColor}`}>{evt.title}</span>
                             </div>
-                            <p className="text-[10px] text-slate-400 mt-0.5 pl-3.5">
+                            {/* DISPLAY PARTICIPANTS ON CARD */}
+                            <p className={`text-[10px] mt-0.5 truncate ${theme.textColor === 'text-white' ? 'text-indigo-200' : 'text-slate-400'}`}>
+                              {getParticipantText(evt)}
+                            </p>
+                            <p className={`text-[10px] pl-3.5 ${theme.textColor === 'text-white' ? 'text-slate-300' : 'text-slate-500'}`}>
                               {start.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true })}
                             </p>
                           </div>
@@ -680,13 +720,13 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
                   onClick={() => handleDayBoxClick(eventsForThisDay, currentDayDate)}
                   className={`min-h-[6.5rem] p-2.5 transition-all duration-200 flex flex-col group overflow-hidden border-b border-r border-slate-700/20
                     ${isToday
-                      ? 'bg-indigo-500/[0.07] ring-1 ring-inset ring-indigo-500/20'
+                      ? 'bg-red-500/[0.04] ring-1 ring-inset ring-red-500/30'
                       : 'bg-slate-900/80 hover:bg-slate-800/60'}
                     ${hasEvents ? 'cursor-pointer' : ''}`}
                 >
                   <span className={`text-sm font-semibold mb-1.5 self-end w-7 h-7 flex items-center justify-center rounded-full transition-all
                     ${isToday
-                      ? 'bg-indigo-500 text-white shadow-md shadow-indigo-500/30'
+                      ? 'bg-red-500 text-white shadow-md shadow-red-500/40'
                       : 'text-slate-500 group-hover:text-slate-200 group-hover:bg-slate-700/50'}`}
                   >
                     {date}
@@ -694,11 +734,10 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
 
                   <div className="w-full flex flex-col gap-1 overflow-y-auto pointer-events-none flex-grow">
                     {!isCrowded && eventsForThisDay.map(evt => {
-                      const dotColor = evt.priority === 'HIGH' ? 'bg-rose-400' : evt.priority === 'MEDIUM' ? 'bg-amber-400' : 'bg-sky-400';
-                      const pillBg = evt.priority === 'HIGH' ? 'bg-rose-500/10 border-rose-500/20' : evt.priority === 'MEDIUM' ? 'bg-amber-500/10 border-amber-500/20' : 'bg-sky-500/10 border-sky-500/20';
+                      const theme = getEventTheme(evt);
                       return (
-                        <div key={evt.id} className={`flex items-center gap-1.5 text-[11px] font-medium text-slate-200 rounded-lg px-2 py-1 truncate border ${pillBg}`}>
-                          <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${dotColor}`} />
+                        <div key={evt.id} className={`flex items-center gap-1.5 text-[11px] font-medium rounded-lg px-2 py-1 truncate border ${theme.pillBg} ${theme.textColor}`}>
+                          <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${theme.dotColor}`} />
                           <span className="truncate">{evt.title}</span>
                         </div>
                       );
@@ -707,8 +746,8 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
                     {isCrowded && (
                       <div className="flex flex-wrap gap-1.5 mt-0.5 px-0.5">
                         {eventsForThisDay.map(evt => {
-                          const dotColor = evt.priority === 'HIGH' ? 'bg-rose-400' : evt.priority === 'MEDIUM' ? 'bg-amber-400' : 'bg-sky-400';
-                          return <div key={evt.id} className={`w-2 h-2 rounded-full ${dotColor} ring-2 ring-slate-900`} />;
+                          const theme = getEventTheme(evt);
+                          return <div key={evt.id} className={`w-2 h-2 rounded-full ring-2 ring-slate-900 ${theme.dotColor}`} />;
                         })}
                       </div>
                     )}
@@ -734,16 +773,16 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
 
             <div className="p-4 space-y-2 max-h-[50vh] overflow-y-auto">
               {selectedDayEvents.events.map(evt => {
-                const dotColor = evt.priority === 'HIGH' ? 'bg-rose-400 ring-rose-900' : evt.priority === 'MEDIUM' ? 'bg-amber-400 ring-amber-900' : 'bg-sky-400 ring-sky-900';
+                const theme = getEventTheme(evt);
                 return (
                   <div
                     key={evt.id}
                     onClick={() => handleEventClick(evt)}
                     className="flex items-center gap-4 p-4 rounded-xl hover:bg-slate-700/50 transition-colors cursor-pointer group border border-transparent hover:border-slate-600"
                   >
-                    <div className={`w-3 h-3 rounded-full ring-4 flex-shrink-0 ${dotColor}`} />
+                    <div className={`w-3 h-3 rounded-full ring-4 flex-shrink-0 ${theme.dotColor} ${theme.ringColor}`} />
                     <div className="flex-grow min-w-0">
-                      <p className="text-sm font-semibold text-slate-200 group-hover:text-indigo-400 truncate">{evt.title}</p>
+                      <p className={`text-sm font-semibold group-hover:text-indigo-400 truncate ${theme.textColor}`}>{evt.title}</p>
                       <p className="text-xs text-slate-500 mt-0.5">
                         {new Date(evt.startTime ?? 0).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                       </p>
@@ -775,15 +814,17 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
               </Button>
             </div>
 
-            <div className="p-6 space-y-5">
+            <div className="p-6 space-y-4">
               <div>
                 <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Title</p>
                 <p className="text-lg font-bold text-white">{selectedEvent.title}</p>
               </div>
+              
               <div>
                 <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Description</p>
                 <p className="text-sm text-slate-300 bg-slate-700/50 p-3 rounded-xl border border-slate-700 leading-relaxed">{selectedEvent.description || 'No description provided.'}</p>
               </div>
+
               <div className="grid grid-cols-2 gap-3">
                 <div className="bg-indigo-500/10 p-3 rounded-xl border border-indigo-500/20">
                   <p className="text-[10px] font-bold text-indigo-400 uppercase tracking-wider mb-1">Start</p>
@@ -794,10 +835,53 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
                   <p className="text-sm font-semibold text-slate-200">{new Date(selectedEvent.endTime ?? 0).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}</p>
                 </div>
               </div>
-              <div className="flex items-center gap-2">
-                <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Priority</span>
-                <span className={`px-2.5 py-0.5 text-[11px] font-bold rounded-full ${getPriorityStyle(selectedEvent.priority)}`}>
-                  {selectedEvent.priority}
+
+              {/* NEW: ATTENDEES BLOCK IN MODAL */}
+              <div className="bg-slate-900/50 border border-slate-700/80 p-4 rounded-xl mt-3">
+                <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-3">Attendees</p>
+                <div className="space-y-2">
+                  
+                  {/* Organizer Row */}
+                  <div className="flex items-center justify-between pb-2 border-b border-slate-700/50">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <div className="w-6 h-6 shrink-0 rounded-full bg-indigo-500/20 text-indigo-400 flex items-center justify-center text-[10px] font-bold border border-indigo-500/30">
+                        {selectedEvent.organizer?.name?.charAt(0).toUpperCase() || 'O'}
+                      </div>
+                      <span className="text-sm text-slate-200 truncate">{selectedEvent.organizer?.name || selectedEvent.organizer?.email || 'Unknown Organizer'}</span>
+                    </div>
+                    <span className="text-[9px] uppercase tracking-wider font-bold bg-indigo-500/10 text-indigo-400 px-2 py-0.5 rounded border border-indigo-500/20 ml-2">Organizer</span>
+                  </div>
+
+                  {/* Guests Rows */}
+                  {selectedEvent.guestEmails?.map((email) => {
+                    const isMandatory = selectedEvent.mandatoryGuestEmails?.includes(email);
+                    return (
+                      <div key={email} className="flex items-center justify-between py-1">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <div className="w-6 h-6 shrink-0 rounded-full bg-slate-700 text-slate-300 flex items-center justify-center text-[10px] font-bold">
+                            {email.charAt(0).toUpperCase()}
+                          </div>
+                          <span className="text-sm text-slate-300 truncate">{email}</span>
+                        </div>
+                        {isMandatory ? (
+                          <span className="text-[9px] uppercase tracking-wider font-bold bg-amber-500/10 text-amber-400 px-2 py-0.5 rounded border border-amber-500/20 flex items-center gap-1 ml-2">⭐ Priority</span>
+                        ) : (
+                          <span className="text-[9px] uppercase tracking-wider font-bold bg-slate-800 text-slate-500 px-2 py-0.5 rounded border border-slate-700 ml-2">Guest</span>
+                        )}
+                      </div>
+                    );
+                  })}
+
+                  {(!selectedEvent.guestEmails || selectedEvent.guestEmails.length === 0) && (
+                    <p className="text-xs text-slate-500 italic pl-1 pt-1">No guests invited (Personal Block).</p>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 pt-2">
+                <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Status / Priority</span>
+                <span className={`px-2.5 py-0.5 text-[11px] font-bold rounded-full ${getEventTheme(selectedEvent).badgeBg}`}>
+                  {getEventTheme(selectedEvent).label}
                 </span>
               </div>
             </div>
