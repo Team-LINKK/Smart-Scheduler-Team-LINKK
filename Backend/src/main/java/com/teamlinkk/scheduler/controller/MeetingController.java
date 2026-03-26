@@ -2,6 +2,7 @@ package com.teamlinkk.scheduler.controller;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -15,6 +16,7 @@ import com.teamlinkk.scheduler.dao.EventRepository;
 import com.teamlinkk.scheduler.dao.UserRepository;
 import com.teamlinkk.scheduler.engine.MeetingManager;
 import com.teamlinkk.scheduler.enums.MeetingState;
+import com.teamlinkk.scheduler.enums.Priority;
 import com.teamlinkk.scheduler.exception.ScheduleConflictException;
 import com.teamlinkk.scheduler.models.Event;
 import com.teamlinkk.scheduler.models.TimeSlot;
@@ -41,14 +43,126 @@ public class MeetingController {
         this.eventParticipantRepository = eventParticipantRepository;
     }
 
+    // ==========================================
+    // --- NEW: SMART DTO CONVERTER ENGINE ---
+    // ==========================================
+    
+    // 1. Grabs all participants from the bridge table to attach to the frontend response
+    private void populateParticipantMaps(Map<Long, List<String>> guestMap, Map<Long, List<String>> mandatoryMap) {
+        List<EventParticipant> allParticipants = eventParticipantRepository.findAll();
+        for (EventParticipant p : allParticipants) {
+            if (p.getEvent() != null && p.getUser() != null) {
+                Long eventId = p.getEvent().getId();
+                guestMap.computeIfAbsent(eventId, k -> new ArrayList<>()).add(p.getUser().getEmail());
+                
+                try {
+                    // If they are marked as HIGH priority in the bridge table, tag them as mandatory
+                    if (p.getEventPriority() == Priority.HIGH) {
+                        mandatoryMap.computeIfAbsent(eventId, k -> new ArrayList<>()).add(p.getUser().getEmail());
+                    }
+                } catch (Exception e) {
+                    // Safe fallback
+                }
+            }
+        }
+    }
+
+    // 2. Bundles the raw database Event into the exact JSON format the React frontend expects
+    private Map<String, Object> toEventDTO(Event event, Map<Long, List<String>> guestMap, Map<Long, List<String>> mandatoryMap, boolean isPending) {
+        Map<String, Object> dto = new HashMap<>();
+        dto.put("id", event.getId());
+        dto.put("title", event.getTitle());
+        dto.put("description", event.getDescription());
+        dto.put("startTime", event.getStartTime());
+        dto.put("endTime", event.getEndTime());
+        dto.put("priority", event.getPriority());
+        dto.put("status", event.getStatus());
+        dto.put("organizer", event.getOrganizer());
+        dto.put("_isPendingRequest", isPending);
+        
+        // Attach the emails!
+        List<String> emails = guestMap.getOrDefault(event.getId(), new ArrayList<>());
+        dto.put("guestEmails", emails);
+        
+        List<String> mandatory = mandatoryMap.getOrDefault(event.getId(), new ArrayList<>());
+        dto.put("mandatoryGuestEmails", mandatory);
+        
+        // Dynamically fix the eventType so the frontend colors it correctly
+        if (emails.isEmpty()) {
+            dto.put("eventType", "PERSONAL");
+        } else if (emails.size() == 1) {
+            dto.put("eventType", "ONE_ON_ONE");
+        } else {
+            dto.put("eventType", "GROUP");
+        }
+
+        return dto;
+    }
+
+    // ==========================================
+    // --- UPDATED GET ENDPOINTS ---
+    // ==========================================
+
+    @GetMapping("/all")
+    public ResponseEntity<?> getAllMeetings() {
+        Map<Long, List<String>> guestMap = new HashMap<>();
+        Map<Long, List<String>> mandatoryMap = new HashMap<>();
+        populateParticipantMaps(guestMap, mandatoryMap);
+        
+        // Convert all raw Events into rich JSON Maps
+        List<Map<String, Object>> dtos = eventRepository.findAll().stream()
+                .map(event -> toEventDTO(event, guestMap, mandatoryMap, false))
+                .collect(Collectors.toList());
+                
+        return ResponseEntity.ok(dtos);
+    }
+
+    @GetMapping("/requests/{userId}")
+    public ResponseEntity<?> getPendingMeetingRequests(@PathVariable Long userId) {
+        if (!userRepository.existsById(userId)) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", "User not found"));
+        }
+        
+        Map<Long, List<String>> guestMap = new HashMap<>();
+        Map<Long, List<String>> mandatoryMap = new HashMap<>();
+        populateParticipantMaps(guestMap, mandatoryMap);
+
+        List<Map<String, Object>> requestedEvents = eventParticipantRepository
+                .findByUserIdAndResponseState(userId, MeetingState.PENDING)
+                .stream().map(EventParticipant::getEvent).filter(event -> event != null)
+                .map(event -> toEventDTO(event, guestMap, mandatoryMap, true))
+                .collect(Collectors.toList());
+                
+        return ResponseEntity.ok(requestedEvents);
+    }
+
+    @GetMapping("/confirmed/{userId}")
+    public ResponseEntity<?> getConfirmedGuestMeetings(@PathVariable Long userId) {
+        if (!userRepository.existsById(userId)) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", "User not found"));
+        }
+        
+        Map<Long, List<String>> guestMap = new HashMap<>();
+        Map<Long, List<String>> mandatoryMap = new HashMap<>();
+        populateParticipantMaps(guestMap, mandatoryMap);
+
+        List<Map<String, Object>> confirmedEvents = eventParticipantRepository
+                .findByUserIdAndResponseState(userId, MeetingState.CONFIRMED)
+                .stream().map(EventParticipant::getEvent).filter(event -> event != null)
+                .map(event -> toEventDTO(event, guestMap, mandatoryMap, false))
+                .collect(Collectors.toList());
+                
+        return ResponseEntity.ok(confirmedEvents);
+    }
+
+    // ==========================================
+    // --- EXISTING SCHEDULE / PROPOSAL LOGIC ---
+    // ==========================================
+
     @PostMapping("/check-availability")
     public ResponseEntity<String> checkAvailability(@RequestBody NewMeetingRequest request) {
-        User organizer = userRepository.findById(request.organizerId())
-                .orElse(null);
-
-        if (organizer == null) {
-            return ResponseEntity.badRequest().body("Organizer not found");
-        }
+        User organizer = userRepository.findById(request.organizerId()).orElse(null);
+        if (organizer == null) return ResponseEntity.badRequest().body("Organizer not found");
 
         LocalDateTime start = request.startTime();
         LocalDateTime end = request.endTime();
@@ -63,9 +177,7 @@ public class MeetingController {
     public ResponseEntity<?> schedule(@RequestBody Event event) {
         try {
             if (event.getOrganizer() == null || !userRepository.existsById(event.getOrganizer().getId())) {
-                return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                        "message", "Error: Organizer not found."
-                ));
+                return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", "Error: Organizer not found."));
             }
 
             Map<String, Object> validation = meetingManager.validateEvent(event);
@@ -73,23 +185,15 @@ public class MeetingController {
 
             if ("SAVE".equals(action)) {
                 Event savedEvent = meetingManager.addEvent(event);
-                return ResponseEntity.ok(Map.of(
-                        "message", "Success",
-                        "action", "SAVED",
-                        "event", savedEvent
-                ));
+                return ResponseEntity.ok(Map.of("message", "Success", "action", "SAVED", "event", savedEvent));
             }
 
             return ResponseEntity.status(HttpStatus.CONFLICT).body(validation);
 
         } catch (ScheduleConflictException e) {
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
-                    "message", "Conflict", "action", "REJECT", "error", e.getMessage()
-            ));
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("message", "Conflict", "action", "REJECT", "error", e.getMessage()));
         } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of(
-                    "message", e.getMessage() != null ? e.getMessage() : "Unknown Error", "action", "REJECT"
-            ));
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("message", e.getMessage() != null ? e.getMessage() : "Unknown Error", "action", "REJECT"));
         }
     }
 
@@ -99,25 +203,16 @@ public class MeetingController {
                                         @RequestParam(defaultValue = "5") int maxAlternatives) {
         try {
             if (event.getOrganizer() == null || !userRepository.existsById(event.getOrganizer().getId())) {
-                return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                        "message", "Error: Organizer not found."
-                ));
+                return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", "Error: Organizer not found."));
             }
 
             Map<String, Object> options = meetingManager.findAutoAdjustOptions(event, lookAheadDays, maxAlternatives);
             return ResponseEntity.ok(options);
         } catch (IllegalArgumentException e) {
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of(
-                    "message", e.getMessage(),
-                    "action", "REJECT"
-            ));
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("message", e.getMessage(), "action", "REJECT"));
         }
     }
 
-    /**
-     * Second step:
-     * Frontend calls this only after user confirms replacement.
-     */
     @PostMapping("/schedule/confirm-replace")
     public ResponseEntity<?> confirmReplace(@RequestBody Event event) {
         try {
@@ -127,9 +222,7 @@ public class MeetingController {
             Event savedEvent = meetingManager.confirmAndReplace(event);
             return ResponseEntity.ok(Map.of("message", "Success", "action", "REPLACED", "event", savedEvent));
         } catch (ScheduleConflictException e) {
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
-                    "message", "Conflict", "action", "REJECT", "error", e.getMessage()
-            ));
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("message", "Conflict", "action", "REJECT", "error", e.getMessage()));
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("message", e.getMessage() != null ? e.getMessage() : "Error", "action", "REJECT"));
         }
@@ -147,23 +240,6 @@ public class MeetingController {
 
     public record NewMeetingRequest(long organizerId, LocalDateTime startTime, LocalDateTime endTime) {}
 
-    @GetMapping("/all")
-    public List<Event> getAllMeetings() {
-        return eventRepository.findAll();
-    }
-
-    @GetMapping("/requests/{userId}")
-    public ResponseEntity<?> getPendingMeetingRequests(@PathVariable Long userId) {
-        if (!userRepository.existsById(userId)) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", "User not found"));
-        }
-        List<Event> requestedEvents = eventParticipantRepository
-                .findByUserIdAndResponseState(userId, MeetingState.PENDING)
-                .stream().map(participant -> participant.getEvent()).filter(event -> event != null)
-                .collect(Collectors.toList());
-        return ResponseEntity.ok(requestedEvents);
-    }
-
     @PostMapping("/requests/{userId}/respond/{eventId}")
     public ResponseEntity<?> respondToInvitation(
             @PathVariable Long userId,
@@ -177,18 +253,6 @@ public class MeetingController {
             String errorMsg = e.getMessage() != null ? e.getMessage() : "Backend crashed silently";
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of("error", errorMsg));
         }
-    }
-
-    @GetMapping("/confirmed/{userId}")
-    public ResponseEntity<?> getConfirmedGuestMeetings(@PathVariable Long userId) {
-        if (!userRepository.existsById(userId)) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", "User not found"));
-        }
-        List<Event> confirmedEvents = eventParticipantRepository
-                .findByUserIdAndResponseState(userId, MeetingState.CONFIRMED)
-                .stream().map(participant -> participant.getEvent()).filter(event -> event != null)
-                .collect(Collectors.toList());
-        return ResponseEntity.ok(confirmedEvents);
     }
 
     public record CounterProposalRequest(LocalDateTime newStart, LocalDateTime newEnd) {}
