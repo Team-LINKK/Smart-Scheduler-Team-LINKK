@@ -141,11 +141,8 @@ function App() {
     }
   };
 
-  // --- UI FIX: INSTANT CLICK FEEDBACK & ALERTS ---
   const handleInvitationResponse = async (eventId: number | string, action: string) => {
     if (!currentUser || !currentUser.id) return;
-
-    // SNAP THE DROPDOWN SHUT INSTANTLY SO IT FEELS LIKE A CLICK!
     setIsNotificationOpen(false);
 
     try {
@@ -166,7 +163,7 @@ function App() {
 
   const handleAcceptProposal = async (eventId: number | string, guestId: number | string) => {
     if (!currentUser?.id) return;
-    setIsNotificationOpen(false); // Snap shut
+    setIsNotificationOpen(false);
     try {
       const response = await fetch(`http://localhost:8080/meetings/requests/${currentUser.id}/accept-proposal/${eventId}/guest/${guestId}`, { method: 'POST' });
       if (response.ok) fetchEvents(currentUser);
@@ -287,7 +284,6 @@ function App() {
       <ShaderBackground />
       <div className="w-full max-w-7xl bg-slate-900/80 backdrop-blur-[2px] overflow-hidden flex flex-col relative z-10">
 
-        {/* Navbar */}
         <div className="flex justify-between items-center bg-slate-900 px-6 py-4 border-b border-slate-800">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center shadow-lg shadow-indigo-500/20">
@@ -345,7 +341,6 @@ function App() {
 
                   <div className="max-h-[32rem] overflow-y-auto">
 
-                    {/* --- NEW: RED ALERT SECTION --- */}
                     {alerts.length > 0 && (
                       <div className="px-4 py-3 border-b border-slate-700/70">
                         <p className="text-[11px] font-bold tracking-widest text-red-400 uppercase mb-2">Important Alerts</p>
@@ -362,7 +357,6 @@ function App() {
                       </div>
                     )}
 
-                    {/* Counter Proposals */}
                     {proposals.length > 0 && (
                       <div className="px-4 py-3 border-b border-slate-700/70">
                         <p className="text-[11px] font-bold tracking-widest text-emerald-400 uppercase mb-2">Counter-Proposals</p>
@@ -381,7 +375,7 @@ function App() {
                                   Accept Time
                                 </Button>
                                 <Button size="sm" className="min-w-0 flex-1 text-[10px] font-bold" onClick={() => {
-                                  setIsNotificationOpen(false); // Snap shut
+                                  setIsNotificationOpen(false);
                                   fetch(`http://localhost:8080/meetings/cancel/${prop.eventId}`, { method: 'DELETE' }).then(() => fetchEvents(currentUser));
                                 }}>
                                   Cancel Meeting
@@ -393,7 +387,6 @@ function App() {
                       </div>
                     )}
 
-                    {/* Pending Requests */}
                     <div className="px-4 py-3 border-b border-slate-700/70">
                       <p className="text-[11px] font-bold tracking-widest text-indigo-300 uppercase mb-2">Pending Requests</p>
                       {pendingRequests.length === 0 ? (
@@ -422,7 +415,6 @@ function App() {
                       )}
                     </div>
 
-                    {/* Upcoming Reminders */}
                     <div className="px-4 py-3">
                       <p className="text-[11px] font-bold tracking-widest text-amber-300 uppercase mb-2">Upcoming Reminders (24h)</p>
                       {reminders.length === 0 ? (
@@ -536,7 +528,6 @@ function App() {
           </div>
         </div>
 
-        {/* Calendar Grid */}
         <CalendarGrid
           currentUser={currentUser}
           events={events}
@@ -546,7 +537,6 @@ function App() {
           onEventDeleted={() => fetchEvents(currentUser)}
         />
 
-        {/* Sidebar */}
         <Sidebar
           currentUser={currentUser}
           isSidebarOpen={isSidebarOpen}
@@ -556,7 +546,6 @@ function App() {
           onRequestHandled={() => setSelectedRequestUser(null)}
         />
 
-        {/* Async Negotiation Modal */}
         <ProposeTimeModal
           isOpen={isProposeModalOpen}
           onClose={() => setIsProposeModalOpen(false)}
