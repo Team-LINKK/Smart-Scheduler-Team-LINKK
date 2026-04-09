@@ -9,16 +9,9 @@ import org.springframework.stereotype.Repository;
 import java.time.LocalDateTime;
 import java.util.List;
 
-/**
- * Spring Data JPA repository for Event entities.
- * Encapsulates queries related to event retrieval and conflict checks.
- */
 @Repository
 public interface EventRepository extends JpaRepository<Event, Long> {
 
-    /**
-     * Checks if the specified organizer has any event that overlaps the given time range.
-     */
     @Query("SELECT CASE WHEN COUNT(e) > 0 THEN true ELSE false END " +
            "FROM Event e " +
            "WHERE e.organizer.id = :organizerId " +
@@ -28,9 +21,6 @@ public interface EventRepository extends JpaRepository<Event, Long> {
                                    @Param("start") LocalDateTime start,
                                    @Param("end") LocalDateTime end);
 
-    /**
-     * Returns all overlapping events for the organizer in the given time range.
-     */
     @Query("SELECT e FROM Event e " +
            "WHERE e.organizer.id = :organizerId " +
            "AND e.status <> com.teamlinkk.scheduler.enums.MeetingState.CANCELLED " +
@@ -38,4 +28,13 @@ public interface EventRepository extends JpaRepository<Event, Long> {
     List<Event> findOverlappingEvents(@Param("organizerId") long organizerId,
                                       @Param("start") LocalDateTime start,
                                       @Param("end") LocalDateTime end);
+
+    
+    List<Event> findAllByParentRecurringId(long parentRecurringId);
+
+    @Query("SELECT e FROM Event e WHERE e.parentRecurringId = :seriesId AND CAST(e.startTime AS date) = :occurrenceDate")
+    List<Event> findByParentRecurringIdAndDate(@Param("seriesId") long seriesId, @Param("occurrenceDate") java.time.LocalDate occurrenceDate);
+
+    @Query("SELECT e FROM Event e WHERE e.parentRecurringId = :seriesId AND CAST(e.startTime AS date) >= :fromDate")
+    List<Event> findByParentRecurringIdFromDate(@Param("seriesId") long seriesId, @Param("fromDate") java.time.LocalDate fromDate);
 }
