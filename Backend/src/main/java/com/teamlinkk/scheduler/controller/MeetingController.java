@@ -44,10 +44,9 @@ public class MeetingController {
     }
 
     // ==========================================
-    // --- NEW: SMART DTO CONVERTER ENGINE ---
+    // --- SMART DTO CONVERTER ENGINE ---
     // ==========================================
     
-    // 1. Grabs all participants from the bridge table to attach to the frontend response
     private void populateParticipantMaps(Map<Long, List<String>> guestMap, Map<Long, List<String>> mandatoryMap) {
         List<EventParticipant> allParticipants = eventParticipantRepository.findAll();
         for (EventParticipant p : allParticipants) {
@@ -56,7 +55,6 @@ public class MeetingController {
                 guestMap.computeIfAbsent(eventId, k -> new ArrayList<>()).add(p.getUser().getEmail());
                 
                 try {
-                    // If they are marked as HIGH priority in the bridge table, tag them as mandatory
                     if (p.getEventPriority() == Priority.HIGH) {
                         mandatoryMap.computeIfAbsent(eventId, k -> new ArrayList<>()).add(p.getUser().getEmail());
                     }
@@ -67,7 +65,6 @@ public class MeetingController {
         }
     }
 
-    // 2. Bundles the raw database Event into the exact JSON format the React frontend expects
     private Map<String, Object> toEventDTO(Event event, Map<Long, List<String>> guestMap, Map<Long, List<String>> mandatoryMap, boolean isPending) {
         Map<String, Object> dto = new HashMap<>();
         dto.put("id", event.getId());
@@ -80,14 +77,15 @@ public class MeetingController {
         dto.put("organizer", event.getOrganizer());
         dto.put("_isPendingRequest", isPending);
         
-        // Attach the emails!
+        // 👇 THE MISSING LINK: Tell React this is a recurring event!
+        dto.put("parentRecurringId", event.getParentRecurringId());
+        
         List<String> emails = guestMap.getOrDefault(event.getId(), new ArrayList<>());
         dto.put("guestEmails", emails);
         
         List<String> mandatory = mandatoryMap.getOrDefault(event.getId(), new ArrayList<>());
         dto.put("mandatoryGuestEmails", mandatory);
         
-        // Dynamically fix the eventType so the frontend colors it correctly
         if (emails.isEmpty()) {
             dto.put("eventType", "PERSONAL");
         } else if (emails.size() == 1) {
@@ -100,7 +98,7 @@ public class MeetingController {
     }
 
     // ==========================================
-    // --- UPDATED GET ENDPOINTS ---
+    // --- GET ENDPOINTS ---
     // ==========================================
 
     @GetMapping("/all")
@@ -109,7 +107,6 @@ public class MeetingController {
         Map<Long, List<String>> mandatoryMap = new HashMap<>();
         populateParticipantMaps(guestMap, mandatoryMap);
         
-        // Convert all raw Events into rich JSON Maps
         List<Map<String, Object>> dtos = eventRepository.findAll().stream()
                 .map(event -> toEventDTO(event, guestMap, mandatoryMap, false))
                 .collect(Collectors.toList());

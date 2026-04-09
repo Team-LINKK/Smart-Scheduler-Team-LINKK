@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import RecurringEventBadge from './RecurringEventBadge'; // NEW IMPORT
+import RecurringEventBadge from './RecurringEventBadge'; 
 
 interface CalendarUser {
   id: number | string;
@@ -22,7 +22,7 @@ interface CalendarEvent {
   mandatoryGuestEmails?: string[];
   organizer?: CalendarUser;
   _isPendingRequest?: boolean;
-  parentRecurringId?: number | string; // NEW: To identify recurring series
+  parentRecurringId?: number | string;
 }
 
 interface DayEventGroup {
@@ -39,7 +39,7 @@ interface CalendarGridProps {
   onUserUpdated?: (fields: Partial<CalendarUser>) => void;
 }
 
-// --- The Smarter Theme Engine (FIXED) ---
+// --- The Smarter Theme Engine ---
 const getPendingTheme = () => ({
   cardBg: 'border-l-slate-400 bg-slate-500/20 border border-slate-500/40 border-dashed opacity-80',
   dotColor: 'bg-slate-400',
@@ -155,9 +155,12 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
   const [friends, setFriends] = useState<CalendarUser[]>([]);
   const [friendRequests, setFriendRequests] = useState<CalendarUser[]>([]);
 
+  // --- NEW: RECURRING DELETE PROMPT STATES ---
+  const [showRecurringDeletePrompt, setShowRecurringDeletePrompt] = useState(false);
+  const [recurringDeleteOption, setRecurringDeleteOption] = useState('THIS_EVENT');
+
   const actualToday = new Date();
 
-  // --- NEW: Participant Subtitle Helper ---
   const getParticipantText = (evt: CalendarEvent) => {
     const isPersonal = evt.eventType === 'PERSONAL' || (!evt.guestEmails?.length && !evt.eventType);
     if (isPersonal) return 'Personal';
@@ -400,6 +403,17 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
     setSelectedEvent(eventTarget); 
   };
 
+  // --- NEW: THE SMART DELETE HANDLER ---
+  const handleDeleteClick = () => {
+    if (selectedEvent?.parentRecurringId) {
+      setRecurringDeleteOption('THIS_EVENT'); // Reset to default
+      setShowRecurringDeletePrompt(true);     // Open the intercept modal!
+    } else {
+      executeDelete();                        // Standard one-off delete
+    }
+  };
+
+  // STANDARD DELETE
   const executeDelete = async () => {
     if (!selectedEvent) return;
     try {
@@ -418,6 +432,39 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
     }
   };
 
+  // RECURRING DELETE
+  const executeRecurringDelete = async () => {
+    if (!selectedEvent || !selectedEvent.parentRecurringId) return;
+    const seriesId = selectedEvent.parentRecurringId;
+    const start = new Date(selectedEvent.startTime ?? 0);
+    
+    // Safely format date manually to prevent timezone jumps
+    const occurrenceDateStr = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}-${String(start.getDate()).padStart(2, '0')}`;
+
+    let url = '';
+    if (recurringDeleteOption === 'THIS_EVENT') {
+      url = `http://localhost:8080/api/recurring/${seriesId}/skip?date=${occurrenceDateStr}`;
+    } else if (recurringDeleteOption === 'THIS_AND_FOLLOWING') {
+      url = `http://localhost:8080/api/recurring/${seriesId}/cancel-from?fromDate=${occurrenceDateStr}`;
+    } else if (recurringDeleteOption === 'ALL_EVENTS') {
+      url = `http://localhost:8080/api/recurring/${seriesId}/cancel-all`;
+    }
+
+    try {
+      const response = await fetch(url, { method: 'DELETE' });
+      if (response.ok) {
+        setShowRecurringDeletePrompt(false);
+        setSelectedEvent(null);
+        if (onEventDeleted) onEventDeleted();
+      } else {
+        alert("Failed to delete recurring event.");
+      }
+    } catch (error) {
+      console.error("Error deleting recurring event:", error);
+      alert("Error connecting. Check Spring Boot.");
+    }
+  };
+
   const dashboardHeaderText = `Next 3 Days • ${todayStart.toLocaleDateString('default', { month: 'short', day: 'numeric' })} - ${threeDayEnd.toLocaleDateString('default', { month: 'short', day: 'numeric' })}`;
   const isDashboardView = activeView === 'dashboard';
 
@@ -427,7 +474,6 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
       {/* HEADER */}
       <div className="px-6 pt-5 pb-4 flex justify-between items-center">
         <div className="flex items-center gap-2">
-          {/* TODAY BUTTON */}
           <Button
             type="button"
             size="sm"
@@ -644,7 +690,6 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
                         if (topRem < 0) return null;
 
                         const theme = getEventTheme(evt);
-                        // Format occurrenceDate safely for the badge
                         const occurrenceDateStr = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}-${String(start.getDate()).padStart(2, '0')}`;
 
                         return (
@@ -659,7 +704,6 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
                               <span className={`text-xs font-semibold truncate ${theme.textColor}`}>{evt.title}</span>
                             </div>
 
-                            {/* NEW: RECURRING BADGE INJECTION */}
                             {evt.parentRecurringId && (
                               <div className="absolute top-1.5 right-1.5 z-20">
                                 <RecurringEventBadge
@@ -749,7 +793,6 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
                           <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${theme.dotColor}`} />
                           <span className="truncate pr-4">{evt.title}</span>
                           
-                          {/* NEW: RECURRING BADGE INJECTION (MONTH VIEW) */}
                           {evt.parentRecurringId && (
                             <div className="absolute right-1 top-1/2 -translate-y-1/2 z-20">
                               <RecurringEventBadge
@@ -810,7 +853,6 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
                         {start.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                       </p>
                       
-                      {/* NEW: RECURRING BADGE INJECTION (LIST MODAL) */}
                       {evt.parentRecurringId && (
                         <div className="absolute right-0 top-0">
                           <RecurringEventBadge
@@ -925,11 +967,62 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
             </div>
 
             <div className="px-6 pb-6">
-              <Button type="button" variant="solid" size="lg" className="w-full text-sm font-semibold" onClick={executeDelete}>
+              {/* --- NEW: THE SMART DELETE BUTTON --- */}
+              <Button type="button" variant="solid" size="lg" className="w-full text-sm font-semibold" onClick={handleDeleteClick}>
                 Delete Event
               </Button>
             </div>
 
+          </div>
+        </div>
+      )}
+
+      {/* --- NEW: RECURRING DELETE OPTIONS MODAL --- */}
+      {showRecurringDeletePrompt && (
+        <div className="fixed inset-0 bg-black/60 z-[60] flex items-center justify-center backdrop-blur-sm px-4" onClick={() => setShowRecurringDeletePrompt(false)}>
+          <div className="bg-slate-800 rounded-2xl max-w-sm w-full shadow-2xl ring-1 ring-slate-700 overflow-hidden animate-[fadeIn_0.2s_ease-out]" onClick={e => e.stopPropagation()}>
+            <div className="p-6">
+              <h3 className="text-lg font-bold text-white mb-4">Delete recurring event</h3>
+              <div className="space-y-4">
+                <label className="flex items-center gap-3 cursor-pointer">
+                  <input 
+                    type="radio" 
+                    name="deleteOption" 
+                    value="THIS_EVENT" 
+                    checked={recurringDeleteOption === 'THIS_EVENT'} 
+                    onChange={() => setRecurringDeleteOption('THIS_EVENT')} 
+                    className="w-4 h-4 text-indigo-600 bg-slate-900 border-slate-600 focus:ring-indigo-500 cursor-pointer" 
+                  />
+                  <span className="text-sm text-slate-300">This event</span>
+                </label>
+                <label className="flex items-center gap-3 cursor-pointer">
+                  <input 
+                    type="radio" 
+                    name="deleteOption" 
+                    value="THIS_AND_FOLLOWING" 
+                    checked={recurringDeleteOption === 'THIS_AND_FOLLOWING'} 
+                    onChange={() => setRecurringDeleteOption('THIS_AND_FOLLOWING')} 
+                    className="w-4 h-4 text-indigo-600 bg-slate-900 border-slate-600 focus:ring-indigo-500 cursor-pointer" 
+                  />
+                  <span className="text-sm text-slate-300">This and following events</span>
+                </label>
+                <label className="flex items-center gap-3 cursor-pointer">
+                  <input 
+                    type="radio" 
+                    name="deleteOption" 
+                    value="ALL_EVENTS" 
+                    checked={recurringDeleteOption === 'ALL_EVENTS'} 
+                    onChange={() => setRecurringDeleteOption('ALL_EVENTS')} 
+                    className="w-4 h-4 text-indigo-600 bg-slate-900 border-slate-600 focus:ring-indigo-500 cursor-pointer" 
+                  />
+                  <span className="text-sm text-slate-300">All events</span>
+                </label>
+              </div>
+            </div>
+            <div className="px-6 pb-6 flex justify-end gap-3">
+              <Button type="button" variant="ghost" onClick={() => setShowRecurringDeletePrompt(false)} className="text-sm">Cancel</Button>
+              <Button type="button" variant="solid" onClick={executeRecurringDelete} className="text-sm bg-red-600 hover:bg-red-500 border-none text-white">Delete</Button>
+            </div>
           </div>
         </div>
       )}
