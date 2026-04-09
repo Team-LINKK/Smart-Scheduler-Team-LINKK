@@ -31,11 +31,14 @@ public class RecurringMeetingService {
 
     private final RecurringMeetingRepository recurringMeetingRepository;
     private final EventRepository eventRepository;
+    private final MeetingManager meetingManager;
 
     public RecurringMeetingService(RecurringMeetingRepository recurringMeetingRepository,
-                                   EventRepository eventRepository) {
+                                   EventRepository eventRepository,
+                                   MeetingManager meetingManager) {
         this.recurringMeetingRepository = recurringMeetingRepository;
         this.eventRepository            = eventRepository;
+        this.meetingManager             = meetingManager;
     }
 
     // =========================================================================
@@ -52,12 +55,14 @@ public class RecurringMeetingService {
                                           LocalDate seriesStartDate,
                                           LocalDate seriesEndDate,
                                           int maxOccurrences,
+                                          String guestEmails,
                                           String mandatoryEmails) {
         RecurringMeeting series = new RecurringMeeting(
                 organiser, title, startTime, durationMinutes, recurrenceType, seriesStartDate);
         series.setDescription(description);
         series.setSeriesEndDate(seriesEndDate);
         series.setMaxOccurrences(maxOccurrences > 0 ? maxOccurrences : 52);
+        series.setGuestEmails(guestEmails);
         series.setMandatoryGuestEmails(mandatoryEmails);
 
         series = recurringMeetingRepository.save(series);
@@ -100,8 +105,13 @@ public class RecurringMeetingService {
             // Should this specific date receive an occurrence?
             if (dateMatchesRecurrence(cursor, series)) {
                 Event occurrence = buildOccurrenceEvent(series, cursor);
-                eventRepository.save(occurrence);
-                created.add(occurrence);
+                try {
+                    Event saved = meetingManager.addEvent(occurrence);
+                    created.add(saved);
+                } catch (Exception e) {
+                    Event saved = eventRepository.save(occurrence);
+                    created.add(saved);
+                }
             }
 
             cursor = cursor.plusDays(1);
@@ -225,8 +235,22 @@ public class RecurringMeetingService {
         LocalDateTime start = LocalDateTime.of(date, series.getStartTime());
         LocalDateTime end   = start.plusMinutes(series.getDurationMinutes());
 
-        // Assuming "GroupMeeting" is your default concrete implementation
-        Event event = new com.teamlinkk.scheduler.models.GroupMeeting(); 
+        int totalGuests = 0;
+        if (series.getGuestEmails() != null && !series.getGuestEmails().trim().isEmpty()) {
+            totalGuests += series.getGuestEmails().split(",").length;
+        }
+        if (series.getMandatoryGuestEmails() != null && !series.getMandatoryGuestEmails().trim().isEmpty()) {
+            totalGuests += series.getMandatoryGuestEmails().split(",").length;
+        }
+
+        Event event;
+        if (totalGuests == 0) {
+            event = new com.teamlinkk.scheduler.models.PersonalMeeting();
+        } else if (totalGuests == 1) {
+            event = new com.teamlinkk.scheduler.models.OneOnOneMeeting();
+        } else {
+            event = new com.teamlinkk.scheduler.models.GroupMeeting();
+        }
         
         event.setTitle(series.getTitle() + " (Recurring)");
         event.setDescription(series.getDescription());
@@ -239,14 +263,18 @@ public class RecurringMeetingService {
         organizer.setId(series.getOrganiser().getId());
         event.setOrganizer(organizer); 
         
-        // 👇 FIX 1: Convert the String to a List<String> cleanly
+        if (series.getGuestEmails() != null && !series.getGuestEmails().trim().isEmpty()) {
+            event.setGuestEmails(Arrays.asList(series.getGuestEmails().split("\\s*,\\s*")));
+        } else {
+            event.setGuestEmails(new ArrayList<>());
+        }
+
         if (series.getMandatoryGuestEmails() != null && !series.getMandatoryGuestEmails().trim().isEmpty()) {
             event.setMandatoryGuestEmails(Arrays.asList(series.getMandatoryGuestEmails().split("\\s*,\\s*")));
         } else {
             event.setMandatoryGuestEmails(new ArrayList<>());
         }
         
-        // 👇 FIX 2: Set the recurring ID 
         event.setParentRecurringId(series.getId());
 
         return event;

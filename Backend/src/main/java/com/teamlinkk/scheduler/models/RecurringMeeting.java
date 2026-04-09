@@ -18,18 +18,18 @@ import java.util.List;
  * since real-world meetings often repeat weekly, daily, or monthly.
  *
  * How it works:
- *  1. The primary user creates a RecurringMeeting template (title, time, recurrence rule).
- *  2. RecurringMeetingService.expandOccurrences() generates individual Event instances
- *     for each occurrence within the look-ahead window.
- *  3. Each generated Event stores a foreign key back to this template (parentRecurringId),
- *     so the user can edit or cancel "this and all future" occurrences.
- *  4. The conflict engine (MeetingManager) treats each generated Event like any other Event,
- *     so all existing priority / quorum / overrun logic applies automatically.
+ * 1. The primary user creates a RecurringMeeting template (title, time, recurrence rule).
+ * 2. RecurringMeetingService.expandOccurrences() generates individual Event instances
+ * for each occurrence within the look-ahead window.
+ * 3. Each generated Event stores a foreign key back to this template (parentRecurringId),
+ * so the user can edit or cancel "this and all future" occurrences.
+ * 4. The conflict engine (MeetingManager) treats each generated Event like any other Event,
+ * so all existing priority / quorum / overrun logic applies automatically.
  *
  * Recurrence rules supported (maps to the existing RecurrenceType enum):
- *  - DAILY   : every day at the specified time
- *  - WEEKLY  : every week on the same day-of-week
- *  - WEEKDAYS: Monday–Friday at the specified time (e.g. stand-ups)
+ * - DAILY   : every day at the specified time
+ * - WEEKLY  : every week on the same day-of-week
+ * - WEEKDAYS: Monday–Friday at the specified time (e.g. stand-ups)
  *
  * The series ends either on seriesEndDate or after maxOccurrences — whichever comes first.
  */
@@ -106,7 +106,8 @@ public class RecurringMeeting {
     @Column(nullable = false)
     private Priority priority = Priority.MEDIUM;
 
-
+    @Column(name = "guest_emails", columnDefinition = "TEXT")
+    private String guestEmails;
 
     /**
      * Comma-separated email list of essential (must-have) attendees.
@@ -206,6 +207,9 @@ public class RecurringMeeting {
 
     public Priority getPriority() { return priority; }
     public void setPriority(Priority priority) { this.priority = priority; }
+
+    public String getGuestEmails() { return guestEmails; }
+    public void setGuestEmails(String guestEmails) { this.guestEmails = guestEmails; }
 
     public String getMandatoryGuestEmails() { return mandatoryGuestEmails; }
     public void setMandatoryGuestEmails(String mandatoryGuestEmails) { this.mandatoryGuestEmails = mandatoryGuestEmails; }

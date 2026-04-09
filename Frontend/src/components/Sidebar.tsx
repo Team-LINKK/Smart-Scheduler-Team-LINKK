@@ -280,7 +280,6 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
       let finalEndDate = null;
       let finalMaxOcc = 52; // Default 1 year
 
-      // Map the "Custom" UI to the backend payload
       if (repeatOption === 'CUSTOM') {
         finalRecurrenceType = customRecurrenceType;
         if (customEnds === 'ON_DATE') finalEndDate = customEndDate;
@@ -288,9 +287,8 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
         if (customEnds === 'NEVER') finalMaxOcc = 52;
       }
 
-      // Combine guests since RecurringMeeting backend only supports one comma-separated string currently
-      const combinedGuestsArray = Array.from(new Set([...guests, ...mandatoryGuests]));
-      const combinedGuestsString = combinedGuestsArray.length > 0 ? combinedGuestsArray.join(',') : null;
+      const guestEmailsString = guests.length > 0 ? guests.join(',') : null;
+      const mandatoryEmailsString = isPrioritizationEnabled && mandatoryGuests.length > 0 ? mandatoryGuests.join(',') : null;
 
       const recurringPayload = {
         organiserId: currentUser.id,
@@ -302,7 +300,8 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
         seriesStartDate: fromDate,
         seriesEndDate: finalEndDate,
         maxOccurrences: finalMaxOcc,
-        mandatoryEmails: combinedGuestsString
+        guestEmails: guestEmailsString,
+        mandatoryEmails: mandatoryEmailsString
       };
 
       try {
@@ -323,7 +322,7 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
       } catch (error) {
         setConflictError("Could not connect. Is Spring Boot running?");
       }
-      return; // Stop execution here for recurring meetings!
+      return; 
     }
 
     // ─────────────────────────────────────────────────────────────────────────────

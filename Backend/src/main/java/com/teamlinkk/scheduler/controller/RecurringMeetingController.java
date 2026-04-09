@@ -63,6 +63,9 @@ public class RecurringMeetingController {
             int maxOcc            = body.containsKey("maxOccurrences") && body.get("maxOccurrences") != null
                                     ? Integer.parseInt(body.get("maxOccurrences").toString()) : 52;
                                     
+            String guestEmails    = body.containsKey("guestEmails") && body.get("guestEmails") != null
+                                    ? body.get("guestEmails").toString() : null;
+            
             // FIX: Added null safety check here too!
             String mandatoryEmails = body.containsKey("mandatoryEmails") && body.get("mandatoryEmails") != null
                                     ? body.get("mandatoryEmails").toString() : null;
@@ -73,7 +76,7 @@ public class RecurringMeetingController {
 
             RecurringMeeting series = recurringMeetingService.createSeries(
                     organiser, title, description, startTime, duration,
-                    rtype, startDate, endDate, maxOcc, mandatoryEmails);
+                    rtype, startDate, endDate, maxOcc, guestEmails, mandatoryEmails);
 
             return ResponseEntity.ok(series);
         } catch (Exception e) {

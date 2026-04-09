@@ -24,6 +24,7 @@ interface EventItem {
   status?: string;
   organizer?: User;
   _isPendingRequest?: boolean;
+  parentRecurringId?: number | string; // 👇 NEW: So the frontend knows it's a series
 }
 
 interface ProposalItem {
@@ -68,6 +69,7 @@ function App() {
     () => pendingRequests.length + reminders.length + proposals.length + alerts.length,
     [pendingRequests.length, reminders.length, proposals.length, alerts.length]
   );
+  
   const navbarTabs = useMemo(
     () => [
       { title: `Notifications${notificationCount ? ` (${notificationCount})` : ''}`, icon: Bell },
@@ -104,6 +106,22 @@ function App() {
         ...event, _isPendingRequest: true,
       }));
 
+      // 🚀 NEW: DEDUPLICATE RECURRING REQUESTS!
+      // If 50 invites come in for the same series, only show ONE in the notification tray
+      const uniquePendingRequests: EventItem[] = [];
+      const seenSeriesIds = new Set<number | string>();
+
+      normalizedPendingRequests.forEach((req: EventItem) => {
+        if (req.parentRecurringId) {
+          if (!seenSeriesIds.has(req.parentRecurringId)) {
+            seenSeriesIds.add(req.parentRecurringId);
+            uniquePendingRequests.push(req);
+          }
+        } else {
+          uniquePendingRequests.push(req);
+        }
+      });
+
       const mergedById = new Map();
       [...myOrganizedEvents, ...myConfirmedGuestEvents, ...normalizedPendingRequests].forEach((event: EventItem) => {
         mergedById.set(event.id, event);
@@ -113,7 +131,8 @@ function App() {
       const filteredActiveEvents = activeEvents.filter((event) => event.status !== 'CANCELLED');
       setEvents(filteredActiveEvents);
 
-      const sortedPending = normalizedPendingRequests
+      // Sort the deduplicated requests
+      const sortedPending = uniquePendingRequests
         .slice()
         .sort((a, b) => {
           const aTime = a.startTime ? new Date(a.startTime).getTime() : Number.MAX_SAFE_INTEGER;
@@ -143,7 +162,7 @@ function App() {
 
   const handleInvitationResponse = async (eventId: number | string, action: string) => {
     if (!currentUser || !currentUser.id) return;
-    setIsNotificationOpen(false);
+    setIsNotificationOpen(false); 
 
     try {
       const response = await fetch(`http://localhost:8080/meetings/requests/${currentUser.id}/respond/${eventId}?action=${action}`, {
@@ -387,6 +406,7 @@ function App() {
                       </div>
                     )}
 
+                    {/* 👇 NEW: SMART RECURRING NOTIFICATIONS */}
                     <div className="px-4 py-3 border-b border-slate-700/70">
                       <p className="text-[11px] font-bold tracking-widest text-indigo-300 uppercase mb-2">Pending Requests</p>
                       {pendingRequests.length === 0 ? (
@@ -395,19 +415,27 @@ function App() {
                         <div className="space-y-2">
                           {pendingRequests.map((event) => (
                             <div key={`pending-${event.id}`} className="bg-slate-700/40 border border-slate-600 rounded-lg p-3">
-                              <p className="text-sm text-white font-medium truncate">{event.title}</p>
+                              <p className="text-sm text-white font-medium truncate">
+                                {event.parentRecurringId ? `🔁 ${event.title}` : event.title}
+                              </p>
                               <p className="text-xs text-slate-400 truncate mt-0.5">From: {event.organizer?.name || 'Unknown user'}</p>
-                              <p className="text-xs text-slate-400 mt-0.5 mb-3">{event.startTime ? new Date(event.startTime).toLocaleString() : 'No time set'}</p>
+                              <p className="text-xs text-slate-400 mt-0.5 mb-3">
+                                {event.parentRecurringId 
+                                  ? `Series starting: ${event.startTime ? new Date(event.startTime).toLocaleDateString() : 'No date'}` 
+                                  : (event.startTime ? new Date(event.startTime).toLocaleString() : 'No time set')}
+                              </p>
                               <div className="flex gap-2">
                                 <Button variant="solid" size="sm" className="min-w-0 flex-1 text-[10px] font-bold" onClick={() => handleInvitationResponse(event.id, 'CONFIRMED')}>
-                                  Accept
+                                  {event.parentRecurringId ? "Accept Series" : "Accept"}
                                 </Button>
                                 <Button size="sm" className="min-w-0 flex-1 text-[10px] font-bold" onClick={() => handleInvitationResponse(event.id, 'REJECTED')}>
-                                  Reject
+                                  {event.parentRecurringId ? "Reject Series" : "Reject"}
                                 </Button>
-                                <Button size="sm" className="min-w-0 flex-1 text-[10px] font-bold" onClick={() => { setSelectedEventForProposal(event); setIsProposeModalOpen(true); setIsNotificationOpen(false); }}>
-                                  Suggest Time
-                                </Button>
+                                {!event.parentRecurringId && (
+                                  <Button size="sm" className="min-w-0 flex-1 text-[10px] font-bold" onClick={() => { setSelectedEventForProposal(event); setIsProposeModalOpen(true); setIsNotificationOpen(false); }}>
+                                    Suggest Time
+                                  </Button>
+                                )}
                               </div>
                             </div>
                           ))}

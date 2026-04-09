@@ -243,7 +243,25 @@ public class MeetingController {
             @PathVariable Long eventId,
             @RequestParam String action) {
         try {
-            meetingManager.respondToInvitation(userId, eventId, action);
+            // Find the specific event the user clicked on
+            Event currentEvent = eventRepository.findById(eventId).orElse(null);
+
+            if (currentEvent != null && currentEvent.getParentRecurringId() != null) {
+                // 🚀 SMART FIX: It's a recurring series! 
+                // Fetch ALL occurrences in this series and bulk-update the user's response
+                List<Event> seriesEvents = eventRepository.findAllByParentRecurringId(currentEvent.getParentRecurringId());
+                for (Event e : seriesEvents) {
+                    try {
+                        meetingManager.respondToInvitation(userId, e.getId(), action);
+                    } catch (Exception ignored) {
+                        // Ignore silently if they already responded to a specific occurrence
+                    }
+                }
+            } else {
+                // Standard one-off meeting response
+                meetingManager.respondToInvitation(userId, eventId, action);
+            }
+            
             return ResponseEntity.ok(Map.of("message", "Successfully updated invitation status to " + action));
         } catch (Exception e) {
             e.printStackTrace(); 
