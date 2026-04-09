@@ -32,14 +32,14 @@ import jakarta.persistence.Table;
 @Entity
 @Table(name = "events")
 @Inheritance(strategy = InheritanceType.SINGLE_TABLE)
-@DiscriminatorColumn(name = "event_type", discriminatorType = DiscriminatorType.STRING)
+// FIXED: Added length = 50 to ensure meeting type strings (PERSONAL, ONE_ON_ONE, etc.) fit
+@DiscriminatorColumn(name = "event_type", discriminatorType = DiscriminatorType.STRING, length = 50)
 @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "eventType")
 @JsonSubTypes({
     @JsonSubTypes.Type(value = PersonalMeeting.class, name = "PERSONAL"),
     @JsonSubTypes.Type(value = OneOnOneMeeting.class, name = "ONE_ON_ONE"),
     @JsonSubTypes.Type(value = GroupMeeting.class, name = "GROUP")
 })
-
 @JsonIgnoreProperties(value = {"hibernateLazyInitializer", "handler"}, ignoreUnknown = true)
 public abstract class Event {
 
@@ -65,11 +65,13 @@ public abstract class Event {
     private User organizer;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
+    // FIXED: Added length = 50 for Status (e.g., CONFIRMED, PROPOSED)
+    @Column(nullable = false, length = 50)
     private MeetingState status;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
+    // FIXED: Added length = 50 for Priority (e.g., MEDIUM, HIGH)
+    @Column(nullable = false, length = 50)
     private Priority priority;
 
     @com.fasterxml.jackson.annotation.JsonProperty("guestEmails")
