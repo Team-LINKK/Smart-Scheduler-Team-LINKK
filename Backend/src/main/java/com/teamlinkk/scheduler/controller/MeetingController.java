@@ -24,7 +24,6 @@ import com.teamlinkk.scheduler.dao.EventRepository;
 import com.teamlinkk.scheduler.dao.UserRepository;
 import com.teamlinkk.scheduler.engine.MeetingManager;
 import com.teamlinkk.scheduler.enums.MeetingState;
-import com.teamlinkk.scheduler.enums.Priority;
 import com.teamlinkk.scheduler.exception.ScheduleConflictException;
 import com.teamlinkk.scheduler.models.Event;
 import com.teamlinkk.scheduler.models.EventParticipant;
@@ -52,7 +51,7 @@ public class MeetingController {
     }
 
     // ==========================================
-    // --- NEW: SMART DTO CONVERTER ENGINE ---
+    // --- SMART DTO CONVERTER ENGINE ---
     // ==========================================
     
     // 1. Grabs all participants from the bridge table to attach to the frontend response
@@ -63,13 +62,8 @@ public class MeetingController {
                 Long eventId = p.getEvent().getId();
                 guestMap.computeIfAbsent(eventId, k -> new ArrayList<>()).add(p.getUser().getEmail());
                 
-                try {
-                    // If they are marked as HIGH priority in the bridge table, tag them as mandatory
-                    if (p.getEventPriority() == Priority.HIGH) {
-                        mandatoryMap.computeIfAbsent(eventId, k -> new ArrayList<>()).add(p.getUser().getEmail());
-                    }
-                } catch (Exception e) {
-                    // Safe fallback
+                if (p.isMandatory()) {
+                    mandatoryMap.computeIfAbsent(eventId, k -> new ArrayList<>()).add(p.getUser().getEmail());
                 }
             }
         }
@@ -118,15 +112,80 @@ public class MeetingController {
     }
 
     // ==========================================
-    // --- UPDATED GET ENDPOINTS ---
+    // --- GET ENDPOINTS ---
     // ==========================================
+
+    @GetMapping("/requests/{userId}/check-conflict/{eventId}")
+    public ResponseEntity<?> checkAcceptanceConflict(
+            @PathVariable Long userId,
+            @PathVariable Long eventId) {
+
+        if (!userRepository.existsById(userId)) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", "User not found"));
+        }
+
+        Event event = eventRepository.findById(eventId)
+                .orElseThrow(() -> new IllegalArgumentException("Event not found"));
+
+        // Check organizer-side overlaps for this user
+        List<Event> organizerConflicts = eventRepository.findOverlappingEvents(
+                userId, event.getStartTime(), event.getEndTime());
+
+        // Check guest-side overlaps for this user
+        List<Event> guestConflicts = eventRepository.findOverlappingGuestEvents(
+                userId, event.getStartTime(), event.getEndTime());
+
+        // Merge, exclude the event being accepted itself
+        List<Map<String, Object>> conflicts = new java.util.ArrayList<>();
+        for (Event e : organizerConflicts) {
+            if (e.getId() != eventId) {
+                conflicts.add(Map.of(
+                    "id", e.getId(),
+                    "title", e.getTitle(),
+                    "startTime", e.getStartTime().toString(),
+                    "endTime", e.getEndTime().toString()
+                ));
+            }
+        }
+        for (Event e : guestConflicts) {
+            if (e.getId() != eventId) {
+                conflicts.add(Map.of(
+                    "id", e.getId(),
+                    "title", e.getTitle(),
+                    "startTime", e.getStartTime().toString(),
+                    "endTime", e.getEndTime().toString()
+                ));
+            }
+        }
+
+        if (conflicts.isEmpty()) {
+            return ResponseEntity.ok(Map.of("hasConflict", false));
+        }
+
+        return ResponseEntity.ok(Map.of(
+            "hasConflict", true,
+            "conflicts", conflicts
+        ));
+    }
+
+    @GetMapping("/all")
+    public ResponseEntity<?> getAllMeetings() {
+        Map<Long, List<String>> guestMap = new HashMap<>();
+        Map<Long, List<String>> mandatoryMap = new HashMap<>();
+        populateParticipantMaps(guestMap, mandatoryMap);
+
+        List<Map<String, Object>> dtos = eventRepository.findAll().stream()
+                .map(event -> toEventDTO(event, guestMap, mandatoryMap, false))
+                .collect(Collectors.toList());
+                
+        return ResponseEntity.ok(dtos);
+    }
 
     @GetMapping("/organized/{userId}")
     public ResponseEntity<?> getOrganizedMeetings(@PathVariable Long userId) {
         if (!userRepository.existsById(userId)) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", "User not found"));
         }
-        
         Map<Long, List<String>> guestMap = new HashMap<>();
         Map<Long, List<String>> mandatoryMap = new HashMap<>();
         populateParticipantMaps(guestMap, mandatoryMap);
@@ -178,8 +237,50 @@ public class MeetingController {
         return ResponseEntity.ok(confirmedEvents);
     }
 
+    @GetMapping("/on-hold/{userId}")
+    public ResponseEntity<?> getOnHoldMeetings(@PathVariable Long userId) {
+        if (!userRepository.existsById(userId)) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", "User not found"));
+        }
+
+        Map<Long, List<String>> guestMap = new HashMap<>();
+        Map<Long, List<String>> mandatoryMap = new HashMap<>();
+        populateParticipantMaps(guestMap, mandatoryMap);
+
+        List<Map<String, Object>> onHoldEvents = eventParticipantRepository
+                .findByUserIdAndResponseState(userId, MeetingState.ON_HOLD)
+                .stream()
+                .map(EventParticipant::getEvent)
+                .filter(event -> event != null && event.getStatus() != MeetingState.CANCELLED)
+                .map(event -> {
+                    Map<String, Object> dto = toEventDTO(event, guestMap, mandatoryMap, false);
+                    dto.put("_isOnHold", true);
+
+                    // Count how many mandatory participants are still PENDING
+                    List<EventParticipant> allParticipants = eventParticipantRepository.findByEventId(event.getId());
+                    long pendingMandatoryCount = allParticipants.stream()
+                            .filter(EventParticipant::isMandatory)
+                            .filter(p -> p.getResponseState() == MeetingState.PENDING
+                                    || p.getResponseState() == MeetingState.RESCHEDULE_REQUIRED)
+                            .count();
+                    long totalMandatoryCount = allParticipants.stream()
+                            .filter(EventParticipant::isMandatory)
+                            .count();
+
+                    dto.put("_pendingMandatoryCount", pendingMandatoryCount);
+                    dto.put("_totalMandatoryCount", totalMandatoryCount);
+                    dto.put("_onHoldMessage",
+                            "This meeting is waiting for " + pendingMandatoryCount + " of " +
+                            totalMandatoryCount + " mandatory participant(s) to confirm.");
+                    return dto;
+                })
+                .collect(Collectors.toList());
+
+        return ResponseEntity.ok(onHoldEvents);
+    }
+
     // ==========================================
-    // --- EXISTING SCHEDULE / PROPOSAL LOGIC ---
+    // --- SCHEDULE / PROPOSAL LOGIC ---
     // ==========================================
 
     @PostMapping("/check-availability")
