@@ -56,6 +56,11 @@ function App() {
   const [isSearching, setIsSearching] = useState(false);
   const [selectedRequestUser, setSelectedRequestUser] = useState<User | null>(null);
 
+  const [acceptConflictData, setAcceptConflictData] = useState<{
+    eventId: number | string;
+    conflicts: Array<{ title: string; startTime: string }>;
+  } | null>(null);
+
   const [pendingRequests, setPendingRequests] = useState<EventItem[]>([]);
   const [proposals, setProposals] = useState<ProposalItem[]>([]);
   const [reminders, setReminders] = useState<EventItem[]>([]);
@@ -150,27 +155,44 @@ function App() {
   };
 
   // --- UI FIX: INSTANT CLICK FEEDBACK & ALERTS ---
-  const handleInvitationResponse = async (eventId: number | string, action: string) => {
-    if (!currentUser || !currentUser.id) return;
+const handleInvitationResponse = async (eventId: number | string, action: string) => {
+  if (!currentUser || !currentUser.id) return;
 
-    // SNAP THE DROPDOWN SHUT INSTANTLY SO IT FEELS LIKE A CLICK!
-    setIsNotificationOpen(false);
-
+  if (action === 'CONFIRMED') {
     try {
-      const response = await fetch(`http://localhost:8080/meetings/requests/${currentUser.id}/respond/${eventId}?action=${action}`, {
-        method: 'POST',
-      });
-      if (response.ok) {
-        fetchEvents(currentUser);
-      } else {
-        const errData = await response.json().catch(() => ({}));
-        alert("Backend Error: " + (errData.error || "Something crashed"));
-        fetchEvents(currentUser);
+      const conflictRes = await fetch(
+        `http://localhost:8080/meetings/requests/${currentUser.id}/check-conflict/${eventId}`
+      );
+      if (conflictRes.ok) {
+        const conflictData = await conflictRes.json();
+        if (conflictData.hasConflict) {
+          setIsNotificationOpen(false);
+          setAcceptConflictData({ eventId, conflicts: conflictData.conflicts });
+          return;
+        }
       }
     } catch (error) {
-      alert("Network Error: Could not reach the Spring Boot server!");
+      console.error('Conflict check failed:', error);
     }
-  };
+  }
+
+  setIsNotificationOpen(false);
+  try {
+    const response = await fetch(
+      `http://localhost:8080/meetings/requests/${currentUser.id}/respond/${eventId}?action=${action}`,
+      { method: 'POST' }
+    );
+    if (response.ok) {
+      fetchEvents(currentUser);
+    } else {
+      const errData = await response.json().catch(() => ({}));
+      alert("Backend Error: " + (errData.error || "Something crashed"));
+      fetchEvents(currentUser);
+    }
+  } catch (error) {
+    alert("Network Error: Could not reach the Spring Boot server!");
+  }
+};
 
   const handleAcceptProposal = async (eventId: number | string, guestId: number | string) => {
     if (!currentUser?.id) return;
@@ -585,6 +607,80 @@ function App() {
           onUserUpdated={handleUserUpdated}
           onEventDeleted={() => fetchEvents(currentUser)}
         />
+        {/* --- ACCEPT CONFLICT MODAL --- */}
+        {acceptConflictData && (
+          <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center backdrop-blur-sm px-4">
+            <div className="bg-gradient-to-b from-slate-800 to-slate-900 rounded-3xl max-w-sm w-full shadow-2xl shadow-red-500/10 ring-1 ring-white/10 overflow-hidden">
+              <div className="h-1.5 w-full bg-gradient-to-r from-red-500 via-orange-500 to-amber-500"></div>
+              <div className="p-7">
+                <div className="flex justify-between items-start mb-5">
+                  <div className="w-12 h-12 rounded-2xl bg-red-500/15 flex items-center justify-center ring-1 ring-red-500/25">
+                    <svg className="w-6 h-6 text-red-400" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
+                    </svg>
+                  </div>
+                  <Button type="button" size="icon" variant="ghost"
+                    onClick={() => setAcceptConflictData(null)}
+                    className="text-slate-500 hover:text-white">
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                  </Button>
+                </div>
+
+                <h3 className="text-lg font-bold text-white mb-2">Scheduling Conflict</h3>
+                <p className="text-slate-400 text-sm mb-5">
+                  You already have an event scheduled at this time.
+                </p>
+
+                <div className="relative bg-white/5 rounded-2xl p-4 mb-6 border border-white/5">
+                  <div className="absolute -top-2.5 left-4 px-2 py-0.5 bg-slate-800 rounded-md">
+                    <span className="text-[10px] font-bold uppercase tracking-widest text-red-400">Conflict</span>
+                  </div>
+                  <div className="mt-1 space-y-2">
+                    {acceptConflictData.conflicts.map((c, i) => (
+                      <div key={i} className="flex items-center gap-2">
+                        <span className="w-1.5 h-1.5 rounded-full bg-red-400 flex-shrink-0" />
+                        <p className="text-slate-200 text-sm">
+                          <span className="font-semibold text-white">{c.title}</span>
+                          <span className="text-slate-400"> — {new Date(c.startTime).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}</span>
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <p className="text-slate-400 text-sm mb-5 text-center">
+                  Do you still want to accept this meeting? It will overlap your existing event.
+                </p>
+
+                <div className="flex gap-3">
+                  <Button type="button" className="min-w-0 flex-1 text-sm font-bold"
+                    onClick={() => setAcceptConflictData(null)}>
+                    Cancel
+                  </Button>
+                  <Button type="button" variant="solid" className="min-w-0 flex-1 text-sm font-bold"
+                    onClick={async () => {
+                      const eventId = acceptConflictData.eventId;
+                      setAcceptConflictData(null);
+                      try {
+                        const response = await fetch(
+                          `http://localhost:8080/meetings/requests/${currentUser?.id}/respond/${eventId}?action=CONFIRMED`,
+                          { method: 'POST' }
+                        );
+                        if (response.ok) fetchEvents(currentUser);
+                      } catch (error) {
+                        alert("Network Error: Could not reach the Spring Boot server!");
+                      }
+                    }}>
+                    Accept Anyway
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
 
         {/* Sidebar */}
         <Sidebar

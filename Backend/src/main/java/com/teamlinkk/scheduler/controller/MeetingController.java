@@ -98,6 +98,59 @@ public class MeetingController {
     // --- UPDATED GET ENDPOINTS ---
     // ==========================================
 
+    @GetMapping("/requests/{userId}/check-conflict/{eventId}")
+    public ResponseEntity<?> checkAcceptanceConflict(
+            @PathVariable Long userId,
+            @PathVariable Long eventId) {
+
+        if (!userRepository.existsById(userId)) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", "User not found"));
+        }
+
+        Event event = eventRepository.findById(eventId)
+                .orElseThrow(() -> new IllegalArgumentException("Event not found"));
+
+        // Check organizer-side overlaps for this user
+        List<Event> organizerConflicts = eventRepository.findOverlappingEvents(
+                userId, event.getStartTime(), event.getEndTime());
+
+        // Check guest-side overlaps for this user
+        List<Event> guestConflicts = eventRepository.findOverlappingGuestEvents(
+                userId, event.getStartTime(), event.getEndTime());
+
+        // Merge, exclude the event being accepted itself
+        List<Map<String, Object>> conflicts = new java.util.ArrayList<>();
+        for (Event e : organizerConflicts) {
+            if (e.getId() != eventId) {
+                conflicts.add(Map.of(
+                    "id", e.getId(),
+                    "title", e.getTitle(),
+                    "startTime", e.getStartTime().toString(),
+                    "endTime", e.getEndTime().toString()
+                ));
+            }
+        }
+        for (Event e : guestConflicts) {
+            if (e.getId() != eventId) {
+                conflicts.add(Map.of(
+                    "id", e.getId(),
+                    "title", e.getTitle(),
+                    "startTime", e.getStartTime().toString(),
+                    "endTime", e.getEndTime().toString()
+                ));
+            }
+        }
+
+        if (conflicts.isEmpty()) {
+            return ResponseEntity.ok(Map.of("hasConflict", false));
+        }
+
+        return ResponseEntity.ok(Map.of(
+            "hasConflict", true,
+            "conflicts", conflicts
+        ));
+    }
+
     @GetMapping("/all")
     public ResponseEntity<?> getAllMeetings() {
         Map<Long, List<String>> guestMap = new HashMap<>();

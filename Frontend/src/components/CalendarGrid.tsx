@@ -48,6 +48,35 @@ const getPendingTheme = () => ({
   label: 'PENDING'
 });
 
+// Returns a map of eventId -> overlap index (0,1,2...) for events that overlap each other
+const getOverlapIndexMap = (dayEvents: CalendarEvent[]): Map<number | string, number> => {
+  const indexMap = new Map<number | string, number>();
+  const sorted = [...dayEvents].sort((a, b) =>
+    new Date(a.startTime ?? 0).getTime() - new Date(b.startTime ?? 0).getTime()
+  );
+
+  for (let i = 0; i < sorted.length; i++) {
+    const aStart = new Date(sorted[i].startTime ?? 0).getTime();
+    const aEnd = new Date(sorted[i].endTime ?? 0).getTime();
+    let overlapGroup = -1;
+
+    for (let j = 0; j < i; j++) {
+      const bStart = new Date(sorted[j].startTime ?? 0).getTime();
+      const bEnd = new Date(sorted[j].endTime ?? 0).getTime();
+      const overlaps = aStart < bEnd && aEnd > bStart;
+      if (overlaps) {
+        // Assign this event the next available index after its overlap partner
+        const partnerIndex = indexMap.get(sorted[j].id) ?? 0;
+        overlapGroup = partnerIndex + 1;
+        break;
+      }
+    }
+    indexMap.set(sorted[i].id, overlapGroup === -1 ? 0 : overlapGroup);
+  }
+
+  return indexMap;
+};
+
 const getEventTheme = (evt: CalendarEvent) => {
   // 1. If it's an inbound invite waiting for YOUR response, it is always Pending (Grey)
   if (evt._isPendingRequest) {
@@ -95,6 +124,45 @@ const getEventTheme = (evt: CalendarEvent) => {
       label: 'LOW'
     };
   }
+};
+
+const OVERLAP_THEMES = [
+  { // index 0 - use normal priority theme (handled by getEventTheme)
+    cardBg: '', dotColor: '', badgeBg: '', pillBg: '', textColor: '', ringColor: '', label: ''
+  },
+  { // index 1 - teal/emerald
+    cardBg: 'border-l-emerald-400 bg-emerald-500/15 border border-transparent',
+    dotColor: 'bg-emerald-400',
+    badgeBg: 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300',
+    pillBg: 'bg-emerald-500/10 border-emerald-500/20 text-emerald-200',
+    textColor: 'text-white',
+    ringColor: 'ring-emerald-900',
+    label: 'OVERLAP'
+  },
+  { // index 2 - violet
+    cardBg: 'border-l-violet-400 bg-violet-500/15 border border-transparent',
+    dotColor: 'bg-violet-400',
+    badgeBg: 'bg-violet-500/15 border-violet-500/30 text-violet-300',
+    pillBg: 'bg-violet-500/10 border-violet-500/20 text-violet-200',
+    textColor: 'text-white',
+    ringColor: 'ring-violet-900',
+    label: 'OVERLAP'
+  },
+  { // index 3 - orange
+    cardBg: 'border-l-orange-400 bg-orange-500/15 border border-transparent',
+    dotColor: 'bg-orange-400',
+    badgeBg: 'bg-orange-500/15 border-orange-500/30 text-orange-300',
+    pillBg: 'bg-orange-500/10 border-orange-500/20 text-orange-200',
+    textColor: 'text-white',
+    ringColor: 'ring-orange-900',
+    label: 'OVERLAP'
+  },
+];
+
+const getEventThemeWithOverlap = (evt: CalendarEvent, overlapIndex: number) => {
+  if (overlapIndex === 0) return getEventTheme(evt); // normal colour
+  const theme = OVERLAP_THEMES[Math.min(overlapIndex, OVERLAP_THEMES.length - 1)];
+  return { ...theme, label: getEventTheme(evt).label }; // keep the real priority label
 };
 
 // --- The Apple-Style Living Time Line ---
@@ -640,38 +708,47 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
                       {/* Inject the moving Red Time Line ONLY if this column is today */}
                       {isToday && <CurrentTimeLine />}
 
-                      {dayEvents.map(evt => {
-                        const start = new Date(evt.startTime ?? 0);
-                        const end = new Date(evt.endTime ?? 0);
-                        const startH = start.getHours() + start.getMinutes() / 60;
-                        const endH = end.getHours() + end.getMinutes() / 60;
-                        const topRem = (startH - timeSlots[0]) * 5;
-                        const heightRem = Math.max((endH - startH) * 5, 2.5);
-                        if (topRem < 0) return null;
+                      {(() => {
+                        const overlapMap = getOverlapIndexMap(dayEvents);
+                        return dayEvents.map(evt => {
+                          const start = new Date(evt.startTime ?? 0);
+                          const end = new Date(evt.endTime ?? 0);
+                          const startH = start.getHours() + start.getMinutes() / 60;
+                          const endH = end.getHours() + end.getMinutes() / 60;
+                          const topRem = (startH - timeSlots[0]) * 5;
+                          const heightRem = Math.max((endH - startH) * 5, 2.5);
+                          if (topRem < 0) return null;
 
-                        const theme = getEventTheme(evt);
+                          const theme = getEventThemeWithOverlap(evt, overlapMap.get(evt.id) ?? 0);
 
-                        return (
-                          <div
-                            key={evt.id}
-                            onClick={e => { e.stopPropagation(); setSelectedEvent(evt); }}
-                            className={`absolute left-0.5 right-0.5 rounded-lg border-l-[3px] px-2.5 py-1.5 cursor-pointer hover:opacity-100 transition overflow-hidden z-10 backdrop-blur-sm ${theme.cardBg}`}
-                            style={{ top: `${topRem}rem`, height: `${heightRem}rem` }}
-                          >
-                            <div className="flex items-center gap-1.5">
-                              <span className={`w-2 h-2 rounded-full flex-shrink-0 ${theme.dotColor}`} />
-                              <span className={`text-xs font-semibold truncate ${theme.textColor}`}>{evt.title}</span>
+                          return (
+                            <div
+                              key={evt.id}
+                              onClick={e => { e.stopPropagation(); setSelectedEvent(evt); }}
+                              className={`absolute rounded-lg border-l-[3px] px-2.5 py-1.5 cursor-pointer hover:opacity-100 transition overflow-hidden z-10 ${theme.cardBg}`}
+                              style={{
+                                top: `${topRem}rem`,
+                                height: `${heightRem}rem`,
+                                left: `${(overlapMap.get(evt.id) ?? 0) * 50}%`,
+                                right: `${100 - ((overlapMap.get(evt.id) ?? 0) * 50) - 50}%`,
+                                minWidth: '45%',
+                                zIndex: 10 + (overlapMap.get(evt.id) ?? 0)
+                              }}
+                            >
+                              <div className="flex items-center gap-1.5">
+                                <span className={`w-2 h-2 rounded-full flex-shrink-0 ${theme.dotColor}`} />
+                                <span className={`text-xs font-semibold truncate ${theme.textColor}`}>{evt.title}</span>
+                              </div>
+                              <p className={`text-[10px] mt-0.5 truncate ${theme.textColor === 'text-white' ? 'text-indigo-200' : 'text-slate-400'}`}>
+                                {getParticipantText(evt)}
+                              </p>
+                              <p className={`text-[10px] pl-3.5 ${theme.textColor === 'text-white' ? 'text-slate-300' : 'text-slate-500'}`}>
+                                {start.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true })}
+                              </p>
                             </div>
-                            {/* DISPLAY PARTICIPANTS ON CARD */}
-                            <p className={`text-[10px] mt-0.5 truncate ${theme.textColor === 'text-white' ? 'text-indigo-200' : 'text-slate-400'}`}>
-                              {getParticipantText(evt)}
-                            </p>
-                            <p className={`text-[10px] pl-3.5 ${theme.textColor === 'text-white' ? 'text-slate-300' : 'text-slate-500'}`}>
-                              {start.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true })}
-                            </p>
-                          </div>
-                        );
-                      })}
+                          );
+                        });
+                      })()}
                     </div>
                   </div>
                 );
