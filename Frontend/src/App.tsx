@@ -24,6 +24,10 @@ interface EventItem {
   status?: string;
   organizer?: User;
   _isPendingRequest?: boolean;
+  _isOnHold?: boolean;               
+  _onHoldMessage?: string;            
+  _pendingMandatoryCount?: number;  
+  _totalMandatoryCount?: number;      
 }
 
 interface ProposalItem {
@@ -55,6 +59,7 @@ function App() {
   const [pendingRequests, setPendingRequests] = useState<EventItem[]>([]);
   const [proposals, setProposals] = useState<ProposalItem[]>([]);
   const [reminders, setReminders] = useState<EventItem[]>([]);
+  const [onHoldEvents, setOnHoldEvents] = useState<EventItem[]>([]);
   const [alerts, setAlerts] = useState<AlertItem[]>([]);
 
   const [isNotificationOpen, setIsNotificationOpen] = useState(false);
@@ -65,8 +70,8 @@ function App() {
   const [selectedEventForProposal, setSelectedEventForProposal] = useState<EventItem | null>(null);
 
   const notificationCount = useMemo(
-    () => pendingRequests.length + reminders.length + proposals.length + alerts.length,
-    [pendingRequests.length, reminders.length, proposals.length, alerts.length]
+    () => pendingRequests.length + reminders.length + proposals.length + alerts.length + onHoldEvents.length,
+    [pendingRequests.length, reminders.length, proposals.length, alerts.length, onHoldEvents.length]
   );
   const navbarTabs = useMemo(
     () => [
@@ -81,12 +86,13 @@ function App() {
     if (!userToFetch || !userToFetch.id) return;
 
     try {
-      const [allMeetingsRes, requestsRes, confirmedRes, proposalsRes, alertsRes] = await Promise.all([
+      const [allMeetingsRes, requestsRes, confirmedRes, proposalsRes, alertsRes, onHoldRes] = await Promise.all([
         fetch('http://localhost:8080/meetings/all'),
         fetch(`http://localhost:8080/meetings/requests/${userToFetch.id}`),
         fetch(`http://localhost:8080/meetings/confirmed/${userToFetch.id}`),
         fetch(`http://localhost:8080/meetings/proposals/${userToFetch.id}`),
-        fetch(`http://localhost:8080/meetings/alerts/${userToFetch.id}`)
+        fetch(`http://localhost:8080/meetings/alerts/${userToFetch.id}`),
+        fetch(`http://localhost:8080/meetings/on-hold/${userToFetch.id}`) 
       ]);
 
       let allMeetings: EventItem[] = allMeetingsRes.ok ? await allMeetingsRes.json() : [];
@@ -95,6 +101,8 @@ function App() {
 
       if (proposalsRes.ok) setProposals(await proposalsRes.json() as ProposalItem[]);
       if (alertsRes.ok) setAlerts(await alertsRes.json() as AlertItem[]);
+      let myOnHoldEvents: EventItem[] = onHoldRes.ok ? await onHoldRes.json() : [];
+      setOnHoldEvents(myOnHoldEvents);
 
       const myOrganizedEvents = allMeetings.filter(
         (event: EventItem) => String(event.organizer?.id) === String(userToFetch.id)
@@ -105,7 +113,7 @@ function App() {
       }));
 
       const mergedById = new Map();
-      [...myOrganizedEvents, ...myConfirmedGuestEvents, ...normalizedPendingRequests].forEach((event: EventItem) => {
+      [...myOrganizedEvents, ...myConfirmedGuestEvents, ...normalizedPendingRequests, ...myOnHoldEvents].forEach((event: EventItem) => {
         mergedById.set(event.id, event);
       });
 
@@ -137,7 +145,7 @@ function App() {
       setReminders(upcomingReminders);
     } catch (error) {
       console.error('Failed to fetch events:', error);
-      setPendingRequests([]); setReminders([]); setProposals([]); setAlerts([]);
+      setPendingRequests([]); setReminders([]); setProposals([]); setAlerts([]); setOnHoldEvents([]);
     }
   };
 
@@ -211,7 +219,7 @@ function App() {
   const handleLogout = () => {
     localStorage.removeItem('smart_calendar_user');
     setIsLoggedIn(false); setCurrentUser(null); setEvents([]);
-    setPendingRequests([]); setReminders([]); setProposals([]); setAlerts([]);
+    setPendingRequests([]); setReminders([]); setProposals([]); setAlerts([]); setOnHoldEvents([]); 
     setIsNotificationOpen(false); setIsProposeModalOpen(false);
   };
 
@@ -386,6 +394,38 @@ function App() {
                                 }}>
                                   Cancel Meeting
                                 </Button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    
+                    {/* On Hold Events */}
+                    {onHoldEvents.length > 0 && (
+                      <div className="px-4 py-3 border-b border-slate-700/70">
+                        <p className="text-[11px] font-bold tracking-widest text-yellow-400 uppercase mb-2">
+                          Awaiting Mandatory Confirmations
+                        </p>
+                        <div className="space-y-2">
+                          {onHoldEvents.map((event) => (
+                            <div
+                              key={`onhold-${event.id}`}
+                              className="bg-yellow-500/10 border border-yellow-500/30 rounded-lg p-3"
+                            >
+                              <p className="text-sm text-white font-medium truncate">{event.title}</p>
+                              <p className="text-xs text-slate-400 mt-0.5">
+                                {event.startTime
+                                  ? new Date(event.startTime).toLocaleString([], {
+                                      weekday: 'short', month: 'short', day: 'numeric',
+                                      hour: '2-digit', minute: '2-digit',
+                                    })
+                                  : 'No time set'}
+                              </p>
+                              <div className="mt-2 bg-yellow-500/10 border border-yellow-500/20 rounded px-2 py-1.5">
+                                <p className="text-[11px] text-yellow-300 leading-snug">
+                                  ⏳ {event._onHoldMessage}
+                                </p>
                               </div>
                             </div>
                           ))}

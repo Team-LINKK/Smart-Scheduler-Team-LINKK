@@ -886,11 +886,13 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
               </div>
             </div>
 
-            <div className="px-6 pb-6">
-              <Button type="button" variant="solid" size="lg" className="w-full text-sm font-semibold" onClick={executeDelete}>
-                Delete Event
-              </Button>
-            </div>
+            {String(selectedEvent.organizer?.id) === String(currentUser?.id) && (
+              <div className="px-6 pb-6">
+                <Button type="button" variant="solid" size="lg" className="w-full text-sm font-semibold" onClick={executeDelete}>
+                  Delete Event
+                </Button>
+              </div>
+            )}
 
           </div>
         </div>

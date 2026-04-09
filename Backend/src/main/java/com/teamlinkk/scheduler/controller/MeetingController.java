@@ -55,13 +55,8 @@ public class MeetingController {
                 Long eventId = p.getEvent().getId();
                 guestMap.computeIfAbsent(eventId, k -> new ArrayList<>()).add(p.getUser().getEmail());
                 
-                try {
-                    // If they are marked as HIGH priority in the bridge table, tag them as mandatory
-                    if (p.getEventPriority() == Priority.HIGH) {
-                        mandatoryMap.computeIfAbsent(eventId, k -> new ArrayList<>()).add(p.getUser().getEmail());
-                    }
-                } catch (Exception e) {
-                    // Safe fallback
+                if (p.isMandatory()) {
+                    mandatoryMap.computeIfAbsent(eventId, k -> new ArrayList<>()).add(p.getUser().getEmail());
                 }
             }
         }
@@ -153,6 +148,48 @@ public class MeetingController {
                 .collect(Collectors.toList());
                 
         return ResponseEntity.ok(confirmedEvents);
+    }
+
+    @GetMapping("/on-hold/{userId}")
+    public ResponseEntity<?> getOnHoldMeetings(@PathVariable Long userId) {
+        if (!userRepository.existsById(userId)) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", "User not found"));
+        }
+
+        Map<Long, List<String>> guestMap = new HashMap<>();
+        Map<Long, List<String>> mandatoryMap = new HashMap<>();
+        populateParticipantMaps(guestMap, mandatoryMap);
+
+        List<Map<String, Object>> onHoldEvents = eventParticipantRepository
+                .findByUserIdAndResponseState(userId, MeetingState.ON_HOLD)
+                .stream()
+                .map(EventParticipant::getEvent)
+                .filter(event -> event != null && event.getStatus() != MeetingState.CANCELLED)
+                .map(event -> {
+                    Map<String, Object> dto = toEventDTO(event, guestMap, mandatoryMap, false);
+                    dto.put("_isOnHold", true);
+
+                    // Count how many mandatory participants are still PENDING
+                    List<EventParticipant> allParticipants = eventParticipantRepository.findByEventId(event.getId());
+                    long pendingMandatoryCount = allParticipants.stream()
+                            .filter(EventParticipant::isMandatory)
+                            .filter(p -> p.getResponseState() == MeetingState.PENDING
+                                    || p.getResponseState() == MeetingState.RESCHEDULE_REQUIRED)
+                            .count();
+                    long totalMandatoryCount = allParticipants.stream()
+                            .filter(EventParticipant::isMandatory)
+                            .count();
+
+                    dto.put("_pendingMandatoryCount", pendingMandatoryCount);
+                    dto.put("_totalMandatoryCount", totalMandatoryCount);
+                    dto.put("_onHoldMessage",
+                            "This meeting is waiting for " + pendingMandatoryCount + " of " +
+                            totalMandatoryCount + " mandatory participant(s) to confirm.");
+                    return dto;
+                })
+                .collect(Collectors.toList());
+
+        return ResponseEntity.ok(onHoldEvents);
     }
 
     // ==========================================
