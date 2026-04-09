@@ -29,7 +29,7 @@ interface ExpandableTabsProps {
   onChange?: (index: number | null) => void;
 }
 
-const MotionButton = motion(Button);
+const MotionButton = motion.create(Button);
 
 const tabMotionVariants = {
   initial: {

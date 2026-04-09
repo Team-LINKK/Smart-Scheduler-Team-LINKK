@@ -9,7 +9,15 @@ import java.util.stream.Collectors;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.CrossOrigin;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 
 import com.teamlinkk.scheduler.dao.EventParticipantRepository;
 import com.teamlinkk.scheduler.dao.EventRepository;
@@ -19,9 +27,9 @@ import com.teamlinkk.scheduler.enums.MeetingState;
 import com.teamlinkk.scheduler.enums.Priority;
 import com.teamlinkk.scheduler.exception.ScheduleConflictException;
 import com.teamlinkk.scheduler.models.Event;
+import com.teamlinkk.scheduler.models.EventParticipant;
 import com.teamlinkk.scheduler.models.TimeSlot;
 import com.teamlinkk.scheduler.models.User;
-import com.teamlinkk.scheduler.models.EventParticipant;
 
 @RestController
 @RequestMapping("/meetings")
@@ -77,8 +85,18 @@ public class MeetingController {
         dto.put("endTime", event.getEndTime());
         dto.put("priority", event.getPriority());
         dto.put("status", event.getStatus());
-        dto.put("organizer", event.getOrganizer());
         dto.put("_isPendingRequest", isPending);
+        
+        // SAFELY package the organizer to prevent infinite JSON loops!
+        if (event.getOrganizer() != null) {
+            Map<String, Object> orgDTO = new HashMap<>();
+            orgDTO.put("id", event.getOrganizer().getId());
+            orgDTO.put("name", event.getOrganizer().getName());
+            orgDTO.put("email", event.getOrganizer().getEmail());
+            dto.put("organizer", orgDTO);
+        } else {
+            dto.put("organizer", null);
+        }
         
         // Attach the emails!
         List<String> emails = guestMap.getOrDefault(event.getId(), new ArrayList<>());
@@ -103,14 +121,19 @@ public class MeetingController {
     // --- UPDATED GET ENDPOINTS ---
     // ==========================================
 
-    @GetMapping("/all")
-    public ResponseEntity<?> getAllMeetings() {
+    @GetMapping("/organized/{userId}")
+    public ResponseEntity<?> getOrganizedMeetings(@PathVariable Long userId) {
+        if (!userRepository.existsById(userId)) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", "User not found"));
+        }
+        
         Map<Long, List<String>> guestMap = new HashMap<>();
         Map<Long, List<String>> mandatoryMap = new HashMap<>();
         populateParticipantMaps(guestMap, mandatoryMap);
         
-        // Convert all raw Events into rich JSON Maps
+        // Securely filter: ONLY return events where this specific user is the Organizer
         List<Map<String, Object>> dtos = eventRepository.findAll().stream()
+                .filter(event -> event.getOrganizer() != null && event.getOrganizer().getId() == userId)
                 .map(event -> toEventDTO(event, guestMap, mandatoryMap, false))
                 .collect(Collectors.toList());
                 

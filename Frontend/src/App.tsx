@@ -81,29 +81,29 @@ function App() {
     if (!userToFetch || !userToFetch.id) return;
 
     try {
-      const [allMeetingsRes, requestsRes, confirmedRes, proposalsRes, alertsRes] = await Promise.all([
-        fetch('http://localhost:8080/meetings/all'),
+      // 1. Fetch only this user's data from the new secure endpoints
+      const [organizedRes, requestsRes, confirmedRes, proposalsRes, alertsRes] = await Promise.all([
+        fetch(`http://localhost:8080/meetings/organized/${userToFetch.id}`),
         fetch(`http://localhost:8080/meetings/requests/${userToFetch.id}`),
         fetch(`http://localhost:8080/meetings/confirmed/${userToFetch.id}`),
         fetch(`http://localhost:8080/meetings/proposals/${userToFetch.id}`),
         fetch(`http://localhost:8080/meetings/alerts/${userToFetch.id}`)
       ]);
 
-      let allMeetings: EventItem[] = allMeetingsRes.ok ? await allMeetingsRes.json() : [];
+      // 2. Parse the responses
+      let myOrganizedEvents: EventItem[] = organizedRes.ok ? await organizedRes.json() : [];
       let myConfirmedGuestEvents: EventItem[] = confirmedRes.ok ? await confirmedRes.json() : [];
       let pendingRequestEvents: EventItem[] = requestsRes.ok ? await requestsRes.json() : [];
 
       if (proposalsRes.ok) setProposals(await proposalsRes.json() as ProposalItem[]);
       if (alertsRes.ok) setAlerts(await alertsRes.json() as AlertItem[]);
 
-      const myOrganizedEvents = allMeetings.filter(
-        (event: EventItem) => String(event.organizer?.id) === String(userToFetch.id)
-      );
-
+      // 3. Mark pending requests so the UI styles them correctly
       const normalizedPendingRequests = pendingRequestEvents.map((event: EventItem) => ({
         ...event, _isPendingRequest: true,
       }));
 
+      // 4. Merge everything using a Map to drop duplicates
       const mergedById = new Map();
       [...myOrganizedEvents, ...myConfirmedGuestEvents, ...normalizedPendingRequests].forEach((event: EventItem) => {
         mergedById.set(event.id, event);
@@ -113,6 +113,7 @@ function App() {
       const filteredActiveEvents = activeEvents.filter((event) => event.status !== 'CANCELLED');
       setEvents(filteredActiveEvents);
 
+      // 5. Sort pending requests
       const sortedPending = normalizedPendingRequests
         .slice()
         .sort((a, b) => {
@@ -122,6 +123,7 @@ function App() {
         });
       setPendingRequests(sortedPending);
 
+      // 6. Set upcoming reminders (next 7 days)
       const now = new Date();
       const nextWeek = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
 
@@ -135,9 +137,13 @@ function App() {
         .slice(0, 8);
 
       setReminders(upcomingReminders);
+
     } catch (error) {
       console.error('Failed to fetch events:', error);
-      setPendingRequests([]); setReminders([]); setProposals([]); setAlerts([]);
+      setPendingRequests([]); 
+      setReminders([]); 
+      setProposals([]); 
+      setAlerts([]);
     }
   };
 
@@ -187,7 +193,7 @@ function App() {
   const handleSearchUsers = async (query: string) => {
     setSearchQuery(query);
     if (!query.trim() || !currentUser?.id) {
-      setSearchResults([]);
+      searchResults.length && setSearchResults([]);
       return;
     }
     setIsSearching(true);
