@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import RecurringEventBadge from './RecurringEventBadge'; 
 
 interface CalendarUser {
   id: number | string;
@@ -16,11 +17,12 @@ interface CalendarEvent {
   endTime?: string;
   priority?: 'HIGH' | 'MEDIUM' | 'LOW' | string;
   status?: string; 
-  eventType?: string; // We will use this to fix the Grey logic!
+  eventType?: string; 
   guestEmails?: string[]; 
   mandatoryGuestEmails?: string[];
   organizer?: CalendarUser;
   _isPendingRequest?: boolean;
+  parentRecurringId?: number | string;
 }
 
 interface DayEventGroup {
@@ -37,7 +39,7 @@ interface CalendarGridProps {
   onUserUpdated?: (fields: Partial<CalendarUser>) => void;
 }
 
-// --- The Smarter Theme Engine (FIXED) ---
+// --- The Smarter Theme Engine ---
 const getPendingTheme = () => ({
   cardBg: 'border-l-slate-400 bg-slate-500/20 border border-slate-500/40 border-dashed opacity-80',
   dotColor: 'bg-slate-400',
@@ -49,23 +51,18 @@ const getPendingTheme = () => ({
 });
 
 const getEventTheme = (evt: CalendarEvent) => {
-  // 1. If it's an inbound invite waiting for YOUR response, it is always Pending (Grey)
   if (evt._isPendingRequest) {
     return getPendingTheme();
   }
 
-  // 2. Identify if it's personal. We rely on eventType first. If that fails, we check guest length.
-  // We also check if the title literally says "Personal" just as a safe fallback!
   const isPersonalBlock = evt.eventType === 'PERSONAL' || 
                          (evt.guestEmails && evt.guestEmails.length === 0) ||
                          evt.title.toLowerCase().includes('personal');
 
-  // 3. If YOU organized it, and it HAS guests (not personal), and the backend says PENDING -> Make it Grey
   if (evt.status === 'PENDING' && !isPersonalBlock) {
     return getPendingTheme();
   }
 
-  // 4. Otherwise (it's confirmed OR it's a personal block), use normal Priority Colors!
   switch (evt.priority) {
     case 'HIGH': return {
       cardBg: 'border-l-rose-400 bg-rose-500/15 border border-transparent',
@@ -158,16 +155,18 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
   const [friends, setFriends] = useState<CalendarUser[]>([]);
   const [friendRequests, setFriendRequests] = useState<CalendarUser[]>([]);
 
+  // --- NEW: RECURRING DELETE PROMPT STATES ---
+  const [showRecurringDeletePrompt, setShowRecurringDeletePrompt] = useState(false);
+  const [recurringDeleteOption, setRecurringDeleteOption] = useState('THIS_EVENT');
+
   const actualToday = new Date();
 
-  // --- NEW: Participant Subtitle Helper ---
   const getParticipantText = (evt: CalendarEvent) => {
     const isPersonal = evt.eventType === 'PERSONAL' || (!evt.guestEmails?.length && !evt.eventType);
     if (isPersonal) return 'Personal';
     
     const guests = evt.guestEmails || [];
     
-    // If it's a 1-on-1, identify the other person dynamically
     if (evt.eventType === 'ONE_ON_ONE' || guests.length === 1) {
       const isOrganizer = String(evt.organizer?.id) === String(currentUser?.id);
       if (isOrganizer) {
@@ -177,7 +176,6 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
       }
     }
     
-    // If it's a group
     if (guests.length > 1 || evt.eventType === 'GROUP') {
       return `${guests.length + 1} Attendees`;
     }
@@ -405,6 +403,17 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
     setSelectedEvent(eventTarget); 
   };
 
+  // --- NEW: THE SMART DELETE HANDLER ---
+  const handleDeleteClick = () => {
+    if (selectedEvent?.parentRecurringId) {
+      setRecurringDeleteOption('THIS_EVENT'); // Reset to default
+      setShowRecurringDeletePrompt(true);     // Open the intercept modal!
+    } else {
+      executeDelete();                        // Standard one-off delete
+    }
+  };
+
+  // STANDARD DELETE
   const executeDelete = async () => {
     if (!selectedEvent) return;
     try {
@@ -419,6 +428,39 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
       }
     } catch (error) {
       console.error("Error deleting event:", error);
+      alert("Error connecting. Check Spring Boot.");
+    }
+  };
+
+  // RECURRING DELETE
+  const executeRecurringDelete = async () => {
+    if (!selectedEvent || !selectedEvent.parentRecurringId) return;
+    const seriesId = selectedEvent.parentRecurringId;
+    const start = new Date(selectedEvent.startTime ?? 0);
+    
+    // Safely format date manually to prevent timezone jumps
+    const occurrenceDateStr = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}-${String(start.getDate()).padStart(2, '0')}`;
+
+    let url = '';
+    if (recurringDeleteOption === 'THIS_EVENT') {
+      url = `http://localhost:8080/api/recurring/${seriesId}/skip?date=${occurrenceDateStr}`;
+    } else if (recurringDeleteOption === 'THIS_AND_FOLLOWING') {
+      url = `http://localhost:8080/api/recurring/${seriesId}/cancel-from?fromDate=${occurrenceDateStr}`;
+    } else if (recurringDeleteOption === 'ALL_EVENTS') {
+      url = `http://localhost:8080/api/recurring/${seriesId}/cancel-all`;
+    }
+
+    try {
+      const response = await fetch(url, { method: 'DELETE' });
+      if (response.ok) {
+        setShowRecurringDeletePrompt(false);
+        setSelectedEvent(null);
+        if (onEventDeleted) onEventDeleted();
+      } else {
+        alert("Failed to delete recurring event.");
+      }
+    } catch (error) {
+      console.error("Error deleting recurring event:", error);
       alert("Error connecting. Check Spring Boot.");
     }
   };
@@ -621,7 +663,6 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
                     <div className={`text-center py-3 border-b transition-colors flex flex-col items-center ${isToday ? 'bg-red-500/[0.04] border-red-500/20' : 'bg-slate-900/80 border-slate-700/20'}`}>
                       <p className={`text-[10px] font-bold tracking-widest ${isToday ? 'text-red-400' : 'text-slate-500'}`}>{dayLabels[dayIdx]}</p>
                       
-                      {/* Apple Style Red Circle for Today */}
                       <div className={`mt-1 w-9 h-9 flex items-center justify-center rounded-full ${isToday ? 'bg-red-500 text-white shadow-lg shadow-red-500/40' : 'text-slate-400'}`}>
                         <p className="text-xl font-bold">{day.getDate()}</p>
                       </div>
@@ -637,7 +678,6 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
                         <div key={idx} className="absolute left-0 right-0 border-t border-slate-700/30" style={{ top: `${idx * 5}rem` }} />
                       ))}
 
-                      {/* Inject the moving Red Time Line ONLY if this column is today */}
                       {isToday && <CurrentTimeLine />}
 
                       {dayEvents.map(evt => {
@@ -650,6 +690,7 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
                         if (topRem < 0) return null;
 
                         const theme = getEventTheme(evt);
+                        const occurrenceDateStr = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}-${String(start.getDate()).padStart(2, '0')}`;
 
                         return (
                           <div
@@ -658,11 +699,21 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
                             className={`absolute left-0.5 right-0.5 rounded-lg border-l-[3px] px-2.5 py-1.5 cursor-pointer hover:opacity-100 transition overflow-hidden z-10 backdrop-blur-sm ${theme.cardBg}`}
                             style={{ top: `${topRem}rem`, height: `${heightRem}rem` }}
                           >
-                            <div className="flex items-center gap-1.5">
+                            <div className="flex items-center gap-1.5 pr-6">
                               <span className={`w-2 h-2 rounded-full flex-shrink-0 ${theme.dotColor}`} />
                               <span className={`text-xs font-semibold truncate ${theme.textColor}`}>{evt.title}</span>
                             </div>
-                            {/* DISPLAY PARTICIPANTS ON CARD */}
+
+                            {evt.parentRecurringId && (
+                              <div className="absolute top-1.5 right-1.5 z-20">
+                                <RecurringEventBadge
+                                  seriesId={evt.parentRecurringId}
+                                  occurrenceDate={occurrenceDateStr}
+                                  onActionComplete={() => { if (onEventDeleted) onEventDeleted(); }}
+                                />
+                              </div>
+                            )}
+
                             <p className={`text-[10px] mt-0.5 truncate ${theme.textColor === 'text-white' ? 'text-indigo-200' : 'text-slate-400'}`}>
                               {getParticipantText(evt)}
                             </p>
@@ -735,10 +786,22 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
                   <div className="w-full flex flex-col gap-1 overflow-y-auto pointer-events-none flex-grow">
                     {!isCrowded && eventsForThisDay.map(evt => {
                       const theme = getEventTheme(evt);
+                      const occurrenceDateStr = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}-${String(date).padStart(2, '0')}`;
+                      
                       return (
-                        <div key={evt.id} className={`flex items-center gap-1.5 text-[11px] font-medium rounded-lg px-2 py-1 truncate border ${theme.pillBg} ${theme.textColor}`}>
+                        <div key={evt.id} className={`relative flex items-center gap-1.5 text-[11px] font-medium rounded-lg px-2 py-1 truncate border ${theme.pillBg} ${theme.textColor}`}>
                           <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${theme.dotColor}`} />
-                          <span className="truncate">{evt.title}</span>
+                          <span className="truncate pr-4">{evt.title}</span>
+                          
+                          {evt.parentRecurringId && (
+                            <div className="absolute right-1 top-1/2 -translate-y-1/2 z-20">
+                              <RecurringEventBadge
+                                seriesId={evt.parentRecurringId}
+                                occurrenceDate={occurrenceDateStr}
+                                onActionComplete={() => { if (onEventDeleted) onEventDeleted(); }}
+                              />
+                            </div>
+                          )}
                         </div>
                       );
                     })}
@@ -774,6 +837,9 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
             <div className="p-4 space-y-2 max-h-[50vh] overflow-y-auto">
               {selectedDayEvents.events.map(evt => {
                 const theme = getEventTheme(evt);
+                const start = new Date(evt.startTime ?? 0);
+                const occurrenceDateStr = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}-${String(start.getDate()).padStart(2, '0')}`;
+
                 return (
                   <div
                     key={evt.id}
@@ -781,11 +847,21 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
                     className="flex items-center gap-4 p-4 rounded-xl hover:bg-slate-700/50 transition-colors cursor-pointer group border border-transparent hover:border-slate-600"
                   >
                     <div className={`w-3 h-3 rounded-full ring-4 flex-shrink-0 ${theme.dotColor} ${theme.ringColor}`} />
-                    <div className="flex-grow min-w-0">
+                    <div className="flex-grow min-w-0 pr-6 relative">
                       <p className={`text-sm font-semibold group-hover:text-indigo-400 truncate ${theme.textColor}`}>{evt.title}</p>
                       <p className="text-xs text-slate-500 mt-0.5">
-                        {new Date(evt.startTime ?? 0).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                        {start.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                       </p>
+                      
+                      {evt.parentRecurringId && (
+                        <div className="absolute right-0 top-0">
+                          <RecurringEventBadge
+                            seriesId={evt.parentRecurringId}
+                            occurrenceDate={occurrenceDateStr}
+                            onActionComplete={() => { setSelectedDayEvents(null); if (onEventDeleted) onEventDeleted(); }}
+                          />
+                        </div>
+                      )}
                     </div>
                     <svg className="w-4 h-4 text-slate-600 group-hover:text-indigo-400 flex-shrink-0" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
                   </div>
@@ -816,7 +892,14 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
 
             <div className="p-6 space-y-4">
               <div>
-                <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Title</p>
+                <div className="flex items-center justify-between mb-1">
+                  <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Title</p>
+                  {selectedEvent.parentRecurringId && (
+                     <span className="text-[10px] font-bold text-indigo-400 uppercase tracking-widest flex items-center gap-1">
+                       <span className="text-lg leading-none">🔁</span> Recurring Series
+                     </span>
+                  )}
+                </div>
                 <p className="text-lg font-bold text-white">{selectedEvent.title}</p>
               </div>
               
@@ -836,12 +919,10 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
                 </div>
               </div>
 
-              {/* NEW: ATTENDEES BLOCK IN MODAL */}
               <div className="bg-slate-900/50 border border-slate-700/80 p-4 rounded-xl mt-3">
                 <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-3">Attendees</p>
                 <div className="space-y-2">
                   
-                  {/* Organizer Row */}
                   <div className="flex items-center justify-between pb-2 border-b border-slate-700/50">
                     <div className="flex items-center gap-2 min-w-0">
                       <div className="w-6 h-6 shrink-0 rounded-full bg-indigo-500/20 text-indigo-400 flex items-center justify-center text-[10px] font-bold border border-indigo-500/30">
@@ -852,7 +933,6 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
                     <span className="text-[9px] uppercase tracking-wider font-bold bg-indigo-500/10 text-indigo-400 px-2 py-0.5 rounded border border-indigo-500/20 ml-2">Organizer</span>
                   </div>
 
-                  {/* Guests Rows */}
                   {selectedEvent.guestEmails?.map((email) => {
                     const isMandatory = selectedEvent.mandatoryGuestEmails?.includes(email);
                     return (
@@ -887,11 +967,62 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
             </div>
 
             <div className="px-6 pb-6">
-              <Button type="button" variant="solid" size="lg" className="w-full text-sm font-semibold" onClick={executeDelete}>
+              {/* --- NEW: THE SMART DELETE BUTTON --- */}
+              <Button type="button" variant="solid" size="lg" className="w-full text-sm font-semibold" onClick={handleDeleteClick}>
                 Delete Event
               </Button>
             </div>
 
+          </div>
+        </div>
+      )}
+
+      {/* --- NEW: RECURRING DELETE OPTIONS MODAL --- */}
+      {showRecurringDeletePrompt && (
+        <div className="fixed inset-0 bg-black/60 z-[60] flex items-center justify-center backdrop-blur-sm px-4" onClick={() => setShowRecurringDeletePrompt(false)}>
+          <div className="bg-slate-800 rounded-2xl max-w-sm w-full shadow-2xl ring-1 ring-slate-700 overflow-hidden animate-[fadeIn_0.2s_ease-out]" onClick={e => e.stopPropagation()}>
+            <div className="p-6">
+              <h3 className="text-lg font-bold text-white mb-4">Delete recurring event</h3>
+              <div className="space-y-4">
+                <label className="flex items-center gap-3 cursor-pointer">
+                  <input 
+                    type="radio" 
+                    name="deleteOption" 
+                    value="THIS_EVENT" 
+                    checked={recurringDeleteOption === 'THIS_EVENT'} 
+                    onChange={() => setRecurringDeleteOption('THIS_EVENT')} 
+                    className="w-4 h-4 text-indigo-600 bg-slate-900 border-slate-600 focus:ring-indigo-500 cursor-pointer" 
+                  />
+                  <span className="text-sm text-slate-300">This event</span>
+                </label>
+                <label className="flex items-center gap-3 cursor-pointer">
+                  <input 
+                    type="radio" 
+                    name="deleteOption" 
+                    value="THIS_AND_FOLLOWING" 
+                    checked={recurringDeleteOption === 'THIS_AND_FOLLOWING'} 
+                    onChange={() => setRecurringDeleteOption('THIS_AND_FOLLOWING')} 
+                    className="w-4 h-4 text-indigo-600 bg-slate-900 border-slate-600 focus:ring-indigo-500 cursor-pointer" 
+                  />
+                  <span className="text-sm text-slate-300">This and following events</span>
+                </label>
+                <label className="flex items-center gap-3 cursor-pointer">
+                  <input 
+                    type="radio" 
+                    name="deleteOption" 
+                    value="ALL_EVENTS" 
+                    checked={recurringDeleteOption === 'ALL_EVENTS'} 
+                    onChange={() => setRecurringDeleteOption('ALL_EVENTS')} 
+                    className="w-4 h-4 text-indigo-600 bg-slate-900 border-slate-600 focus:ring-indigo-500 cursor-pointer" 
+                  />
+                  <span className="text-sm text-slate-300">All events</span>
+                </label>
+              </div>
+            </div>
+            <div className="px-6 pb-6 flex justify-end gap-3">
+              <Button type="button" variant="ghost" onClick={() => setShowRecurringDeletePrompt(false)} className="text-sm">Cancel</Button>
+              <Button type="button" variant="solid" onClick={executeRecurringDelete} className="text-sm bg-red-600 hover:bg-red-500 border-none text-white">Delete</Button>
+            </div>
           </div>
         </div>
       )}

@@ -26,8 +26,6 @@ import jakarta.persistence.Table;
 
 /**
  * Base abstraction for all scheduled events in the system.
- * Demonstrates inheritance: concrete meeting types extend this class.
- * Also demonstrates composition: an Event "has an" organizer (User).
  */
 @Entity
 @Table(name = "events")
@@ -39,7 +37,6 @@ import jakarta.persistence.Table;
     @JsonSubTypes.Type(value = OneOnOneMeeting.class, name = "ONE_ON_ONE"),
     @JsonSubTypes.Type(value = GroupMeeting.class, name = "GROUP")
 })
-
 @JsonIgnoreProperties(value = {"hibernateLazyInitializer", "handler"}, ignoreUnknown = true)
 public abstract class Event {
 
@@ -80,9 +77,12 @@ public abstract class Event {
     @jakarta.persistence.Transient
     private java.util.List<String> mandatoryGuestEmails;
 
-    // 👇 FIXED: Removed 'is' from the variable name completely
     @jakarta.persistence.Transient
     private boolean prioritized;
+
+    // 👇 The link back to the Recurring Series Template
+    @Column(name = "parent_recurring_id")
+    private Long parentRecurringId;
 
     protected Event() {
     }
@@ -105,104 +105,34 @@ public abstract class Event {
         this.priority = priority;
     }
 
-    public long getId() {
-        return id;
-    }
-
-    public void setId(long id) {
-        this.id = id;
-    }
-
-    public String getTitle() {
-        return title;
-    }
-
-    public void setTitle(String title) {
-        this.title = title;
-    }
-
-    public String getDescription() {
-        return description;
-    }
-
-    public void setDescription(String description) {
-        this.description = description;
-    }
-
-    public LocalDateTime getStartTime() {
-        return startTime;
-    }
-
-    public void setStartTime(LocalDateTime startTime) {
-        this.startTime = startTime;
-    }
-
-    public LocalDateTime getEndTime() {
-        return endTime;
-    }
-
-    public void setEndTime(LocalDateTime endTime) {
-        this.endTime = endTime;
-    }
-
-    public User getOrganizer() {
-        return organizer;
-    }
-
-    public void setOrganizer(User organizer) {
-        this.organizer = organizer;
-    }
-
-    public MeetingState getStatus() {
-        return status;
-    }
-
-    public void setStatus(MeetingState status) {
-        this.status = status;
-    }
-
-    public Priority getPriority() {
-        return priority;
-    }
-
-    public void setPriority(Priority priority) {
-        this.priority = priority;
-    }
-
-    /**
-     * Confirm the event (business rules implemented by subclasses).
-     */
+    public long getId() { return id; }
+    public void setId(long id) { this.id = id; }
+    public String getTitle() { return title; }
+    public void setTitle(String title) { this.title = title; }
+    public String getDescription() { return description; }
+    public void setDescription(String description) { this.description = description; }
+    public LocalDateTime getStartTime() { return startTime; }
+    public void setStartTime(LocalDateTime startTime) { this.startTime = startTime; }
+    public LocalDateTime getEndTime() { return endTime; }
+    public void setEndTime(LocalDateTime endTime) { this.endTime = endTime; }
+    public User getOrganizer() { return organizer; }
+    public void setOrganizer(User organizer) { this.organizer = organizer; }
+    public MeetingState getStatus() { return status; }
+    public void setStatus(MeetingState status) { this.status = status; }
+    public Priority getPriority() { return priority; }
+    public void setPriority(Priority priority) { this.priority = priority; }
     public abstract void confirm();
-
-    /**
-     * Cancel the event (business rules implemented by subclasses).
-     */
     public abstract void cancel();
+    public java.util.List<String> getGuestEmails() { return guestEmails; }
+    public void setGuestEmails(java.util.List<String> guestEmails) { this.guestEmails = guestEmails; }
+    public java.util.List<String> getMandatoryGuestEmails() { return mandatoryGuestEmails; }
+    public void setMandatoryGuestEmails(java.util.List<String> mandatoryGuestEmails) { this.mandatoryGuestEmails = mandatoryGuestEmails; }
+    public boolean isPrioritized() { return prioritized; }
 
-    public java.util.List<String> getGuestEmails() {
-        return guestEmails;
-    }
-
-    public void setGuestEmails(java.util.List<String> guestEmails) {
-        this.guestEmails = guestEmails;
-    }
-
-    public java.util.List<String> getMandatoryGuestEmails() {
-        return mandatoryGuestEmails;
-    }
-
-    public void setMandatoryGuestEmails(java.util.List<String> mandatoryGuestEmails) {
-        this.mandatoryGuestEmails = mandatoryGuestEmails;
-    }
-
-    // 👇 FIXED: Updated Getter
-    public boolean isPrioritized() {
-        return prioritized;
-    }
-
-    // 👇 FIXED: Updated Setter and forced Jackson to map directly to it
     @com.fasterxml.jackson.annotation.JsonAlias({"prioritized", "isPrioritized"})
-    public void setPrioritized(boolean prioritized) {
-        this.prioritized = prioritized;
-    }
+    public void setPrioritized(boolean prioritized) { this.prioritized = prioritized; }
+
+    // 👇 Getters and Setters for the recurring link
+    public Long getParentRecurringId() { return parentRecurringId; }
+    public void setParentRecurringId(Long parentRecurringId) { this.parentRecurringId = parentRecurringId; }
 }
