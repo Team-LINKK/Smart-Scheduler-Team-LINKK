@@ -247,19 +247,17 @@ public class MeetingManager {
         EventParticipant invitation = participantRepository.findByUserIdAndEventId(userId, eventId)
                 .orElseThrow(() -> new IllegalArgumentException("Invitation not found."));
 
+        // Save the individual's response
         invitation.setResponseState(newState);
         participantRepository.save(invitation);
 
-        // Fetch the REAL event directly to bypass proxy issues
-        Event realEvent = eventRepository.findById(eventId)
-                .orElseThrow(() -> new IllegalArgumentException("Event not found."));
-
-        if (newState == MeetingState.REJECTED) {
-            // Force the entire event to cancel
+        // FIX: Only cancel the entire event if a MANDATORY participant rejects it.
+        // If a normal participant rejects, they just quietly decline and the meeting continues!
+        if (newState == MeetingState.REJECTED && invitation.isMandatory()) {
+            Event realEvent = eventRepository.findById(eventId).orElseThrow();
             realEvent.setStatus(MeetingState.CANCELLED);
             eventRepository.save(realEvent);
 
-            // Update all OTHER guests so they trigger the Red Alert in their UI
             List<EventParticipant> allParticipants = participantRepository.findByEventId(eventId);
             for (EventParticipant p : allParticipants) {
                 if (p.getId() != invitation.getId()) {
@@ -267,11 +265,9 @@ public class MeetingManager {
                     participantRepository.save(p);
                 }
             }
-        } else if (newState == MeetingState.CONFIRMED) {
-            realEvent.setStatus(MeetingState.CONFIRMED);
-            eventRepository.save(realEvent);
         }
 
+        // Release ON_HOLD guests if a mandatory person just confirmed
         if (invitation.isMandatory() && newState == MeetingState.CONFIRMED) {
             checkAndReleaseOnHoldGuests(eventId);
         }
@@ -279,14 +275,106 @@ public class MeetingManager {
 
     @Transactional
     public void proposeNewTime(Long userId, Long eventId, LocalDateTime newStart, LocalDateTime newEnd) {
-        EventParticipant invitation = participantRepository.findByUserIdAndEventId(userId, eventId)
+        EventParticipant proposer = participantRepository.findByUserIdAndEventId(userId, eventId)
                 .orElseThrow(() -> new IllegalArgumentException("Invitation not found for counter-proposal."));
 
-        invitation.setProposedStartTime(newStart);
-        invitation.setProposedEndTime(newEnd);
-        invitation.setResponseState(MeetingState.RESCHEDULE_REQUIRED);
-        
-        participantRepository.save(invitation);
+        if (!proposer.isMandatory()) {
+            throw new IllegalArgumentException("Only mandatory participants can propose a new time.");
+        }
+
+        // Save proposed times on the event itself
+        Event event = eventRepository.findById(eventId)
+                .orElseThrow(() -> new IllegalArgumentException("Event not found."));
+        event.setProposedStartTime(newStart);
+        event.setProposedEndTime(newEnd);
+        event.setStatus(MeetingState.PROPOSED);
+        eventRepository.save(event);
+
+        // Mark the proposer
+        proposer.setProposedStartTime(newStart);
+        proposer.setProposedEndTime(newEnd);
+        proposer.setResponseState(MeetingState.PROPOSED);
+        participantRepository.save(proposer);
+
+        // Notify all other mandatory participants — they need to vote
+        List<EventParticipant> allParticipants = participantRepository.findByEventId(eventId);
+        for (EventParticipant p : allParticipants) {
+            if (p.getId() != proposer.getId() && p.isMandatory()) {
+                p.setProposedStartTime(newStart);
+                p.setProposedEndTime(newEnd);
+                p.setResponseState(MeetingState.RESCHEDULE_REQUIRED);
+                participantRepository.save(p);
+            }
+            // Notify normal/ON_HOLD participants that renegotiation is happening
+            if (!p.isMandatory() && p.getResponseState() == MeetingState.ON_HOLD) {
+                p.setResponseState(MeetingState.RESCHEDULE_REQUIRED);
+                participantRepository.save(p);
+            }
+        }
+    }
+
+    @Transactional
+    public void voteOnProposal(Long userId, Long eventId, String vote) {
+        EventParticipant voter = participantRepository.findByUserIdAndEventId(userId, eventId)
+                .orElseThrow(() -> new IllegalArgumentException("Participant not found."));
+
+        Event event = eventRepository.findById(eventId)
+                .orElseThrow(() -> new IllegalArgumentException("Event not found."));
+
+        List<EventParticipant> allParticipants = participantRepository.findByEventId(eventId);
+
+        if ("ACCEPT".equalsIgnoreCase(vote)) {
+            voter.setResponseState(MeetingState.CONFIRMED);
+            voter.setProposedStartTime(null);
+            voter.setProposedEndTime(null);
+            participantRepository.save(voter);
+
+            // Check if ALL mandatory participants have now confirmed
+            boolean allMandatoryAccepted = allParticipants.stream()
+                    .filter(EventParticipant::isMandatory)
+                    .allMatch(p -> p.getResponseState() == MeetingState.CONFIRMED);
+
+            if (allMandatoryAccepted) {
+                // Apply the proposed time to the event permanently
+                event.setStartTime(event.getProposedStartTime());
+                event.setEndTime(event.getProposedEndTime());
+                event.setProposedStartTime(null);
+                event.setProposedEndTime(null);
+                event.setStatus(MeetingState.CONFIRMED);
+                eventRepository.save(event);
+
+                // Release ALL normal participants back to PENDING to approve the new time
+                for (EventParticipant p : allParticipants) {
+                    if (!p.isMandatory()) {
+                        p.setResponseState(MeetingState.PENDING);
+                        p.setProposedStartTime(null);
+                        p.setProposedEndTime(null);
+                        participantRepository.save(p);
+                    }
+                }
+            }
+
+        } else if ("REJECT".equalsIgnoreCase(vote)) {
+            // Revert event back to original time and status
+            event.setProposedStartTime(null);
+            event.setProposedEndTime(null);
+            event.setStatus(MeetingState.CONFIRMED);
+            eventRepository.save(event);
+
+            // Notify everyone with CANCELLED state so they see the rejection alert
+            for (EventParticipant p : allParticipants) {
+                if (p.isMandatory()) {
+                    p.setProposedStartTime(null);
+                    p.setProposedEndTime(null);
+                    p.setResponseState(MeetingState.CANCELLED);
+                    participantRepository.save(p);
+                }
+                if (!p.isMandatory()) {
+                    p.setResponseState(MeetingState.CANCELLED);
+                    participantRepository.save(p);
+                }
+            }
+        }
     }
 
     @Transactional
@@ -301,41 +389,52 @@ public class MeetingManager {
         EventParticipant invitation = participantRepository.findByUserIdAndEventId(guestId, eventId)
                 .orElseThrow(() -> new IllegalArgumentException("Invitation bridge not found."));
 
-        if (invitation.getResponseState() != MeetingState.RESCHEDULE_REQUIRED) {
+        // FIX 1: Look for the actual proposer!
+        if (invitation.getResponseState() != MeetingState.PROPOSED) {
             throw new IllegalArgumentException("This guest has not proposed a new time.");
         }
 
-        event.setStartTime(invitation.getProposedStartTime());
-        event.setEndTime(invitation.getProposedEndTime());
+        // FIX 2: Apply the master proposed time safely to the event
+        event.setStartTime(event.getProposedStartTime());
+        event.setEndTime(event.getProposedEndTime());
+        event.setProposedStartTime(null);
+        event.setProposedEndTime(null);
         event.setStatus(MeetingState.CONFIRMED);
         eventRepository.save(event);
 
-        invitation.setProposedStartTime(null);
-        invitation.setProposedEndTime(null);
-        invitation.setResponseState(MeetingState.CONFIRMED);
-        participantRepository.save(invitation);
-
-        if (invitation.isMandatory()) {
-            checkAndReleaseOnHoldGuests(eventId);
-        }
-    }
-
-    private void checkAndReleaseOnHoldGuests(Long eventId) {
+        // FIX 3: Confirm ALL mandatory participants (both the PROPOSER and the VOTERS)
         List<EventParticipant> allParticipants = participantRepository.findByEventId(eventId);
+        for (EventParticipant p : allParticipants) {
+            if (p.isMandatory() && (p.getResponseState() == MeetingState.RESCHEDULE_REQUIRED || p.getResponseState() == MeetingState.PROPOSED)) {
+                p.setProposedStartTime(null);
+                p.setProposedEndTime(null);
+                p.setResponseState(MeetingState.CONFIRMED);
+                participantRepository.save(p);
+            }
+        }
 
-        boolean allMandatoryConfirmed = allParticipants.stream()
-                .filter(EventParticipant::isMandatory)
-                .allMatch(p -> p.getResponseState() == MeetingState.CONFIRMED);
+        // Release ON_HOLD normal participants
+        checkAndReleaseOnHoldGuests(eventId);
+    }
+    private void checkAndReleaseOnHoldGuests(Long eventId) {
+            List<EventParticipant> allParticipants = participantRepository.findByEventId(eventId);
 
-        if (allMandatoryConfirmed) {
-            for (EventParticipant p : allParticipants) {
-                if (p.getResponseState() == MeetingState.ON_HOLD) {
-                    p.setResponseState(MeetingState.PENDING);
-                    participantRepository.save(p);
+            boolean allMandatoryConfirmed = allParticipants.stream()
+                    .filter(EventParticipant::isMandatory)
+                    .allMatch(p -> p.getResponseState() == MeetingState.CONFIRMED);
+
+            if (allMandatoryConfirmed) {
+                for (EventParticipant p : allParticipants) {
+                    // FIX: Reset ALL normal participants to PENDING so they get the notification to approve the new time
+                    if (!p.isMandatory()) {
+                        p.setResponseState(MeetingState.PENDING);
+                        p.setProposedStartTime(null);
+                        p.setProposedEndTime(null);
+                        participantRepository.save(p);
+                    }
                 }
             }
         }
-    }
 
     @Transactional
     public void cancelMeeting(long id) {

@@ -30,7 +30,8 @@ import jakarta.persistence.Table;
 @Entity
 @Table(name = "events")
 @Inheritance(strategy = InheritanceType.SINGLE_TABLE)
-@DiscriminatorColumn(name = "event_type", discriminatorType = DiscriminatorType.STRING)
+// FIXED: Added length = 50 to ensure meeting type strings (PERSONAL, ONE_ON_ONE, etc.) fit
+@DiscriminatorColumn(name = "event_type", discriminatorType = DiscriminatorType.STRING, length = 50)
 @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "eventType")
 @JsonSubTypes({
     @JsonSubTypes.Type(value = PersonalMeeting.class, name = "PERSONAL"),
@@ -62,11 +63,13 @@ public abstract class Event {
     private User organizer;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
+    // FIXED: Added length = 50 for Status (e.g., CONFIRMED, PROPOSED)
+    @Column(nullable = false, length = 50)
     private MeetingState status;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
+    // FIXED: Added length = 50 for Priority (e.g., MEDIUM, HIGH)
+    @Column(nullable = false, length = 50)
     private Priority priority;
 
     @com.fasterxml.jackson.annotation.JsonProperty("guestEmails")
@@ -77,6 +80,13 @@ public abstract class Event {
     @jakarta.persistence.Transient
     private java.util.List<String> mandatoryGuestEmails;
 
+    @Column(name = "proposed_start_time")
+    private LocalDateTime proposedStartTime;
+
+    @Column(name = "proposed_end_time")
+    private LocalDateTime proposedEndTime;
+
+    // 👇 FIXED: Removed 'is' from the variable name completely
     @jakarta.persistence.Transient
     private boolean prioritized;
 
@@ -135,4 +145,20 @@ public abstract class Event {
     // 👇 Getters and Setters for the recurring link
     public Long getParentRecurringId() { return parentRecurringId; }
     public void setParentRecurringId(Long parentRecurringId) { this.parentRecurringId = parentRecurringId; }
+
+    public LocalDateTime getProposedStartTime() {
+        return proposedStartTime;
+    }
+
+    public void setProposedStartTime(LocalDateTime proposedStartTime) {
+        this.proposedStartTime = proposedStartTime;
+    }
+
+    public LocalDateTime getProposedEndTime() {
+        return proposedEndTime;
+    }
+
+    public void setProposedEndTime(LocalDateTime proposedEndTime) {
+        this.proposedEndTime = proposedEndTime;
+    }
 }
