@@ -82,6 +82,12 @@ public abstract class Event {
     @jakarta.persistence.Transient
     private java.util.List<String> mandatoryGuestEmails;
 
+    @Column(name = "proposed_start_time")
+    private LocalDateTime proposedStartTime;
+
+    @Column(name = "proposed_end_time")
+    private LocalDateTime proposedEndTime;
+
     // 👇 FIXED: Removed 'is' from the variable name completely
     @jakarta.persistence.Transient
     private boolean prioritized;
@@ -206,5 +212,21 @@ public abstract class Event {
     @com.fasterxml.jackson.annotation.JsonAlias({"prioritized", "isPrioritized"})
     public void setPrioritized(boolean prioritized) {
         this.prioritized = prioritized;
+    }
+
+    public LocalDateTime getProposedStartTime() {
+        return proposedStartTime;
+    }
+
+    public void setProposedStartTime(LocalDateTime proposedStartTime) {
+        this.proposedStartTime = proposedStartTime;
+    }
+
+    public LocalDateTime getProposedEndTime() {
+        return proposedEndTime;
+    }
+
+    public void setProposedEndTime(LocalDateTime proposedEndTime) {
+        this.proposedEndTime = proposedEndTime;
     }
 }

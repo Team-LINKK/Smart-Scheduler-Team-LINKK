@@ -9,6 +9,7 @@ public enum MeetingState {
     REJECTED,
     RESCHEDULE_REQUIRED,
     CANCELLED,
-    ON_HOLD
+    ON_HOLD,
+    PROPOSED
 }
 

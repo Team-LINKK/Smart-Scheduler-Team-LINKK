@@ -21,6 +21,8 @@ interface CalendarEvent {
   mandatoryGuestEmails?: string[];
   organizer?: CalendarUser;
   _isPendingRequest?: boolean;
+  proposedStartTime?: string;
+  proposedEndTime?: string;
 }
 
 interface DayEventGroup {
@@ -89,8 +91,8 @@ const getEventTheme = (evt: CalendarEvent) => {
                          (evt.guestEmails && evt.guestEmails.length === 0) ||
                          evt.title.toLowerCase().includes('personal');
 
-  // 3. If YOU organized it, and it HAS guests (not personal), and the backend says PENDING -> Make it Grey
-  if (evt.status === 'PENDING' && !isPersonalBlock) {
+  // 3. If it is NOT a personal block, and the status is PENDING *OR* PROPOSED -> Make it Grey
+  if ((evt.status === 'PENDING' || evt.status === 'PROPOSED') && !isPersonalBlock) {
     return getPendingTheme();
   }
 
@@ -682,6 +684,7 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
               {weekDays.map((day, dayIdx) => {
                 const isToday = isSameDay(day, actualToday);
                 const dayEvents = events.filter(evt => evt.startTime && isSameDay(new Date(evt.startTime), day));
+                const proposedDayEvents = events.filter(evt => evt.proposedStartTime && isSameDay(new Date(evt.proposedStartTime), day));
 
                 return (
                   <div key={dayIdx} className="flex flex-col min-w-0">
@@ -749,6 +752,35 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
                           );
                         });
                       })()}
+                      {/* Ghost blocks for proposed times */}
+                      {/* Ghost blocks for proposed times */}
+                      {proposedDayEvents.map(evt => {
+                        const start = new Date(evt.proposedStartTime ?? 0);
+                        const end = new Date(evt.proposedEndTime ?? 0);
+                        const startH = start.getHours() + start.getMinutes() / 60;
+                        const endH = end.getHours() + end.getMinutes() / 60;
+                        const topRem = (startH - timeSlots[0]) * 5;
+                        const heightRem = Math.max((endH - startH) * 5, 2.5);
+                        if (topRem < 0) return null;
+                        
+                        return (
+                          <div
+                            key={`proposed-${evt.id}`}
+                            onClick={e => { e.stopPropagation(); setSelectedEvent(evt); }}
+                            className="absolute left-0.5 right-0.5 rounded-lg border-l-[3px] border-l-purple-400 border border-purple-500/40 border-dashed px-2.5 py-1.5 cursor-pointer overflow-hidden z-10 bg-purple-500/10"
+                            style={{ top: `${topRem}rem`, height: `${heightRem}rem` }}
+                          >
+                            <div className="flex items-center gap-1.5">
+                              <span className="w-2 h-2 rounded-full flex-shrink-0 bg-purple-400" />
+                              <span className="text-xs font-semibold truncate text-purple-200">{evt.title}</span>
+                            </div>
+                            <p className="text-[10px] mt-0.5 text-purple-300">⏳ Proposed time</p>
+                            <p className="text-[10px] pl-3.5 text-purple-400">
+                              {start.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true })}
+                            </p>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 );

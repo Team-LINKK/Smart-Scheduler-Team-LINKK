@@ -27,7 +27,15 @@ interface EventItem {
   _isOnHold?: boolean;               
   _onHoldMessage?: string;            
   _pendingMandatoryCount?: number;  
-  _totalMandatoryCount?: number;      
+  _totalMandatoryCount?: number;    
+  _isMandatory?: boolean;  
+  _isRenegotiating?: boolean;
+  _isMandatoryVoter?: boolean;
+  _proposedStartTime?: string;
+  _proposedEndTime?: string;
+  _proposedBy?: string;
+  proposedStartTime?: string;
+  proposedEndTime?: string;
 }
 
 interface ProposalItem {
@@ -55,6 +63,7 @@ function App() {
   const [searchResults, setSearchResults] = useState<User[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [selectedRequestUser, setSelectedRequestUser] = useState<User | null>(null);
+  const [renegotiatingEvents, setRenegotiatingEvents] = useState<EventItem[]>([]);
 
   const [acceptConflictData, setAcceptConflictData] = useState<{
     eventId: number | string;
@@ -75,8 +84,8 @@ function App() {
   const [selectedEventForProposal, setSelectedEventForProposal] = useState<EventItem | null>(null);
 
   const notificationCount = useMemo(
-    () => pendingRequests.length + reminders.length + proposals.length + alerts.length + onHoldEvents.length,
-    [pendingRequests.length, reminders.length, proposals.length, alerts.length, onHoldEvents.length]
+    () => pendingRequests.length + reminders.length + proposals.length + alerts.length + onHoldEvents.length + renegotiatingEvents.length,
+    [pendingRequests.length, reminders.length, proposals.length, alerts.length, onHoldEvents.length, renegotiatingEvents.length]
   );
   const navbarTabs = useMemo(
     () => [
@@ -92,13 +101,14 @@ function App() {
 
     try {
       // 1. Fetch only this user's data from the new secure endpoints, plus on-hold events
-      const [organizedRes, requestsRes, confirmedRes, proposalsRes, alertsRes, onHoldRes] = await Promise.all([
+      const [organizedRes, requestsRes, confirmedRes, proposalsRes, alertsRes, onHoldRes, renegotiatingRes] = await Promise.all([
         fetch(`http://localhost:8080/meetings/organized/${userToFetch.id}`),
         fetch(`http://localhost:8080/meetings/requests/${userToFetch.id}`),
         fetch(`http://localhost:8080/meetings/confirmed/${userToFetch.id}`),
         fetch(`http://localhost:8080/meetings/proposals/${userToFetch.id}`),
         fetch(`http://localhost:8080/meetings/alerts/${userToFetch.id}`),
-        fetch(`http://localhost:8080/meetings/on-hold/${userToFetch.id}`) 
+        fetch(`http://localhost:8080/meetings/on-hold/${userToFetch.id}`),
+        fetch(`http://localhost:8080/meetings/renegotiating/${userToFetch.id}`) 
       ]);
 
       // 2. Parse the responses
@@ -111,6 +121,9 @@ function App() {
       let myOnHoldEvents: EventItem[] = onHoldRes.ok ? await onHoldRes.json() : [];
       setOnHoldEvents(myOnHoldEvents);
 
+      let myRenegotiatingEvents: EventItem[] = renegotiatingRes.ok ? await renegotiatingRes.json() : [];
+      setRenegotiatingEvents(myRenegotiatingEvents);
+
       // 3. Mark pending requests so the UI styles them correctly
       const normalizedPendingRequests = pendingRequestEvents.map((event: EventItem) => ({
         ...event, _isPendingRequest: true,
@@ -118,7 +131,7 @@ function App() {
 
       // 4. Merge everything using a Map to drop duplicates
       const mergedById = new Map();
-      [...myOrganizedEvents, ...myConfirmedGuestEvents, ...normalizedPendingRequests, ...myOnHoldEvents].forEach((event: EventItem) => {
+      [...myOrganizedEvents, ...myConfirmedGuestEvents, ...normalizedPendingRequests, ...myOnHoldEvents, ...myRenegotiatingEvents].forEach((event: EventItem) => {
         mergedById.set(event.id, event);
       });
 
@@ -158,6 +171,7 @@ function App() {
       setProposals([]); 
       setAlerts([]);
       setOnHoldEvents([]);
+      setRenegotiatingEvents([]);
     }
   };
 
@@ -248,7 +262,7 @@ function App() {
   const handleLogout = () => {
     localStorage.removeItem('smart_calendar_user');
     setIsLoggedIn(false); setCurrentUser(null); setEvents([]);
-    setPendingRequests([]); setReminders([]); setProposals([]); setAlerts([]); setOnHoldEvents([]); 
+    setPendingRequests([]); setReminders([]); setProposals([]); setAlerts([]); setOnHoldEvents([]); setRenegotiatingEvents([]);
     setIsNotificationOpen(false); setIsProposeModalOpen(false);
   };
 
@@ -430,6 +444,76 @@ function App() {
                       </div>
                     )}
                     
+
+                    {/* Renegotiating Events */}
+                    {renegotiatingEvents.length > 0 && (
+                      <div className="px-4 py-3 border-b border-slate-700/70">
+                        <p className="text-[11px] font-bold tracking-widest text-purple-400 uppercase mb-2">
+                          Time Renegotiation
+                        </p>
+                        <div className="space-y-2">
+                          {renegotiatingEvents.map((event) => (
+                            <div key={`reneg-${event.id}`} className="bg-purple-500/10 border border-purple-500/30 rounded-lg p-3">
+                              <p className="text-sm text-white font-medium truncate">{event.title}</p>
+                              <p className="text-xs text-slate-400 mt-0.5">
+                                Proposed by: <span className="text-purple-300 font-semibold">{event._proposedBy || 'A participant'}</span>
+                              </p>
+                              <div className="mt-2 bg-purple-500/10 border border-purple-500/20 rounded px-2 py-1.5 mb-2">
+                                <p className="text-[11px] text-purple-300 font-semibold text-center">
+                                  📅 {event._proposedStartTime
+                                    ? new Date(event._proposedStartTime).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+                                    : 'No time proposed'}
+                                </p>
+                              </div>
+                              {event._isMandatoryVoter ? (
+                                <div className="flex gap-2 mt-2">
+                                  <Button variant="solid" size="sm" className="min-w-0 flex-1 text-[10px] font-bold"
+                                    onClick={async () => {
+                                      setIsNotificationOpen(false);
+                                      await fetch(`http://localhost:8080/meetings/proposals/${event.id}/vote/${currentUser?.id}`, {
+                                        method: 'POST',
+                                        headers: { 'Content-Type': 'application/json' },
+                                        body: JSON.stringify({ vote: 'ACCEPT' })
+                                      });
+                                      fetchEvents(currentUser);
+                                    }}>
+                                    Accept
+                                  </Button>
+                                  <Button size="sm" className="min-w-0 flex-1 text-[10px] font-bold"
+                                    onClick={async () => {
+                                      setIsNotificationOpen(false);
+                                      await fetch(`http://localhost:8080/meetings/proposals/${event.id}/vote/${currentUser?.id}`, {
+                                        method: 'POST',
+                                        headers: { 'Content-Type': 'application/json' },
+                                        body: JSON.stringify({ vote: 'REJECT' })
+                                      });
+                                      fetchEvents(currentUser);
+                                    }}>
+                                    Reject
+                                  </Button>
+                                  <Button size="sm" className="min-w-0 flex-1 text-[10px] font-bold"
+                                    onClick={() => {
+                                      setSelectedEventForProposal(event);
+                                      setIsProposeModalOpen(true);
+                                      setIsNotificationOpen(false);
+                                    }}>
+                                    New Time
+                                  </Button>
+                                </div>
+                              ) : (
+                                <div className="mt-2 bg-slate-800/50 rounded px-2 py-1.5">
+                                  <p className="text-[11px] text-slate-400 text-center">
+                                    ⏳ Waiting for mandatory members to agree on a new time
+                                  </p>
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+
                     {/* On Hold Events */}
                     {onHoldEvents.length > 0 && (
                       <div className="px-4 py-3 border-b border-slate-700/70">
@@ -481,9 +565,11 @@ function App() {
                                 <Button size="sm" className="min-w-0 flex-1 text-[10px] font-bold" onClick={() => handleInvitationResponse(event.id, 'REJECTED')}>
                                   Reject
                                 </Button>
-                                <Button size="sm" className="min-w-0 flex-1 text-[10px] font-bold" onClick={() => { setSelectedEventForProposal(event); setIsProposeModalOpen(true); setIsNotificationOpen(false); }}>
-                                  Suggest Time
-                                </Button>
+                               {event._isMandatory && (
+                                  <Button size="sm" className="min-w-0 flex-1 text-[10px] font-bold" onClick={() => { setSelectedEventForProposal(event); setIsProposeModalOpen(true); setIsNotificationOpen(false); }}>
+                                    Suggest Time
+                                  </Button>
+                                )}
                               </div>
                             </div>
                           ))}

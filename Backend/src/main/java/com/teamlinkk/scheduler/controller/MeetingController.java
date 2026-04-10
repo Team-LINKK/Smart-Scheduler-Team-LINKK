@@ -79,6 +79,8 @@ public class MeetingController {
         dto.put("endTime", event.getEndTime());
         dto.put("priority", event.getPriority());
         dto.put("status", event.getStatus());
+        dto.put("proposedStartTime", event.getProposedStartTime());
+        dto.put("proposedEndTime", event.getProposedEndTime());
         dto.put("_isPendingRequest", isPending);
         
         // SAFELY package the organizer to prevent infinite JSON loops!
@@ -211,8 +213,13 @@ public class MeetingController {
 
         List<Map<String, Object>> requestedEvents = eventParticipantRepository
                 .findByUserIdAndResponseState(userId, MeetingState.PENDING)
-                .stream().map(EventParticipant::getEvent).filter(event -> event != null)
-                .map(event -> toEventDTO(event, guestMap, mandatoryMap, true))
+                .stream()
+                .filter(p -> p.getEvent() != null)
+                .map(p -> {
+                    Map<String, Object> dto = toEventDTO(p.getEvent(), guestMap, mandatoryMap, true);
+                    dto.put("_isMandatory", p.isMandatory());
+                    return dto;
+                })
                 .collect(Collectors.toList());
                 
         return ResponseEntity.ok(requestedEvents);
@@ -227,13 +234,14 @@ public class MeetingController {
         Map<Long, List<String>> guestMap = new HashMap<>();
         Map<Long, List<String>> mandatoryMap = new HashMap<>();
         populateParticipantMaps(guestMap, mandatoryMap);
+        List<MeetingState> activeStates = List.of(MeetingState.CONFIRMED, MeetingState.PROPOSED, MeetingState.RESCHEDULE_REQUIRED);
 
         List<Map<String, Object>> confirmedEvents = eventParticipantRepository
-                .findByUserIdAndResponseState(userId, MeetingState.CONFIRMED)
+                .findAllByUserIdAndResponseStateIn(userId, activeStates) // You'll need to add this method to your Repository
                 .stream().map(EventParticipant::getEvent).filter(event -> event != null)
                 .map(event -> toEventDTO(event, guestMap, mandatoryMap, false))
                 .collect(Collectors.toList());
-                
+                    
         return ResponseEntity.ok(confirmedEvents);
     }
 
@@ -277,6 +285,46 @@ public class MeetingController {
                 .collect(Collectors.toList());
 
         return ResponseEntity.ok(onHoldEvents);
+    }
+
+    @GetMapping("/renegotiating/{userId}")
+    public ResponseEntity<?> getRenegotiatingMeetings(@PathVariable Long userId) {
+        if (!userRepository.existsById(userId)) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", "User not found"));
+        }
+
+        Map<Long, List<String>> guestMap = new HashMap<>();
+        Map<Long, List<String>> mandatoryMap = new HashMap<>();
+        populateParticipantMaps(guestMap, mandatoryMap);
+
+        // Get all RESCHEDULE_REQUIRED participants for this user
+        List<EventParticipant> renegotiating = eventParticipantRepository
+                .findByUserIdAndResponseState(userId, MeetingState.RESCHEDULE_REQUIRED);
+
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (EventParticipant p : renegotiating) {
+            if (p.getEvent() == null) continue;
+            Event event = eventRepository.findById(p.getEvent().getId())
+                    .orElse(null);
+            if (event == null) continue;
+
+            Map<String, Object> dto = toEventDTO(event, guestMap, mandatoryMap, false);
+            dto.put("_isRenegotiating", true);
+            dto.put("_isMandatoryVoter", p.isMandatory());
+            dto.put("_proposedStartTime", event.getProposedStartTime());
+            dto.put("_proposedEndTime", event.getProposedEndTime());
+
+            // Find who proposed it
+            List<EventParticipant> allP = eventParticipantRepository.findByEventId(event.getId());
+            allP.stream()
+                .filter(ep -> ep.getResponseState() == MeetingState.PROPOSED)
+                .findFirst()
+                .ifPresent(proposer -> dto.put("_proposedBy", proposer.getUser().getName()));
+
+            result.add(dto);
+        }
+
+        return ResponseEntity.ok(result);
     }
 
     // ==========================================
@@ -394,6 +442,22 @@ public class MeetingController {
         }
     }
 
+    public record ProposalVoteRequest(String vote) {}
+
+    @PostMapping("/proposals/{eventId}/vote/{userId}")
+    public ResponseEntity<?> voteOnProposal(
+            @PathVariable Long eventId,
+            @PathVariable Long userId,
+            @RequestBody ProposalVoteRequest request) {
+        try {
+            meetingManager.voteOnProposal(userId, eventId, request.vote());
+            return ResponseEntity.ok(Map.of("message", "Vote recorded: " + request.vote()));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(Map.of("error", e.getMessage() != null ? e.getMessage() : "Error"));
+        }
+    }
+
     @PostMapping("/requests/{organizerId}/accept-proposal/{eventId}/guest/{guestId}")
     public ResponseEntity<?> acceptCounterProposal(
             @PathVariable Long organizerId,
@@ -414,7 +478,7 @@ public class MeetingController {
         }
         
         List<EventParticipant> proposals = eventParticipantRepository
-                .findByEvent_Organizer_IdAndResponseState(organizerId, MeetingState.RESCHEDULE_REQUIRED);
+                .findByEvent_Organizer_IdAndResponseState(organizerId, MeetingState.PROPOSED); // <--- FIXED
         
         List<Map<String, Object>> response = proposals.stream().map(p -> {
             Map<String, Object> map = new java.util.HashMap<>();
