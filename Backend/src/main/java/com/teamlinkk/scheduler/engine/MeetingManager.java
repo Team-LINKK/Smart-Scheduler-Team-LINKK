@@ -52,6 +52,7 @@ public class MeetingManager {
 
         event.setOrganizer(organizer);
         validateNoSelfInvitation(event, organizer);
+        validateRequiredMembers(event);
         TimeSlot slot = new TimeSlot(event.getStartTime(), event.getEndTime());
         List<Event> conflictingEvents = excludeCancelledEvents(
             eventRepository.findOverlappingEvents(organizer.getId(), slot.getStart(), slot.getEnd())
@@ -93,6 +94,7 @@ public class MeetingManager {
                 .orElseThrow(() -> new IllegalArgumentException("Organizer not found"));
         event.setOrganizer(organizer);
         validateNoSelfInvitation(event, organizer);
+        validateRequiredMembers(event);
         event.setStatus(getInitialStatus(event));
 
         boolean rescuedPrioritized = event.isPrioritized(); 
@@ -117,6 +119,7 @@ public class MeetingManager {
                 .orElseThrow(() -> new IllegalArgumentException("Organizer not found"));
         event.setOrganizer(organizer);
         validateNoSelfInvitation(event, organizer);
+        validateRequiredMembers(event);
 
         TimeSlot slot = new TimeSlot(event.getStartTime(), event.getEndTime());
         List<Event> conflictingEvents = excludeCancelledEvents(
@@ -229,6 +232,19 @@ public class MeetingManager {
         }
 
         return false;
+    }
+
+    private void validateRequiredMembers(Event event) {
+        if (!(event instanceof OneOnOneMeeting) && !(event instanceof GroupMeeting)) {
+            return;
+        }
+
+        boolean hasGuestMembers = event.getGuestEmails() != null && !event.getGuestEmails().isEmpty();
+        boolean hasMandatoryMembers = event.getMandatoryGuestEmails() != null && !event.getMandatoryGuestEmails().isEmpty();
+
+        if (!hasGuestMembers && !hasMandatoryMembers) {
+            throw new IllegalArgumentException("One-on-one and group meetings must have at least one member.");
+        }
     }
 
     private MeetingState getInitialStatus(Event event) {

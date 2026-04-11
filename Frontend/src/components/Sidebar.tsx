@@ -223,7 +223,7 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
       }
     } catch (error) {
       console.error("Fetch error:", error);
-      setConflictError("Could not connect. Is Spring Boot running?");
+      setConflictError(error instanceof Error && error.message ? error.message : "Could not connect. Is Spring Boot running?");
     }
   };
 
