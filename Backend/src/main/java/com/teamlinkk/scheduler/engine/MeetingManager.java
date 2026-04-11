@@ -21,6 +21,7 @@ import com.teamlinkk.scheduler.enums.Priority;
 import com.teamlinkk.scheduler.models.Event;
 import com.teamlinkk.scheduler.models.EventParticipant; 
 import com.teamlinkk.scheduler.models.GroupMeeting;
+import com.teamlinkk.scheduler.models.PersonalMeeting;
 import com.teamlinkk.scheduler.models.OneOnOneMeeting;
 import com.teamlinkk.scheduler.models.TimeSlot;
 import com.teamlinkk.scheduler.models.User;
@@ -92,7 +93,7 @@ public class MeetingManager {
                 .orElseThrow(() -> new IllegalArgumentException("Organizer not found"));
         event.setOrganizer(organizer);
         validateNoSelfInvitation(event, organizer);
-        event.setStatus(MeetingState.PENDING);
+        event.setStatus(getInitialStatus(event));
 
         boolean rescuedPrioritized = event.isPrioritized(); 
         List<String> rescuedNormalEmails = event.getGuestEmails();
@@ -131,7 +132,7 @@ public class MeetingManager {
             }
         }
 
-        event.setStatus(MeetingState.PENDING);
+        event.setStatus(getInitialStatus(event));
 
         boolean rescuedPrioritized = event.isPrioritized();
         List<String> rescuedNormalEmails = event.getGuestEmails();
@@ -228,6 +229,10 @@ public class MeetingManager {
         }
 
         return false;
+    }
+
+    private MeetingState getInitialStatus(Event event) {
+        return event instanceof PersonalMeeting ? MeetingState.CONFIRMED : MeetingState.PENDING;
     }
 
     private List<Event> excludeCancelledEvents(List<Event> events) {

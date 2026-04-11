@@ -25,6 +25,7 @@ interface EventItem {
   organizer?: User;
   _isPendingRequest?: boolean;
   _isAcceptedInvitation?: boolean;
+  _isOrganizerUnconfirmed?: boolean;
   parentRecurringId?: number | string; // 👇 NEW: So the frontend knows it's a series
   _isOnHold?: boolean;               
   _onHoldMessage?: string;            
@@ -137,6 +138,12 @@ function App() {
         _isAcceptedInvitation: true,
       }));
 
+      // Mark organized events that are not confirmed with the organizer unconfirmed flag
+      const normalizedOrganizedEvents = myOrganizedEvents.map((event: EventItem) => ({
+        ...event,
+        _isOrganizerUnconfirmed: event.status !== 'CONFIRMED',
+      }));
+
       // 🚀 NEW: DEDUPLICATE RECURRING REQUESTS!
       // If 50 invites come in for the same series, only show ONE in the notification tray
       const uniquePendingRequests: EventItem[] = [];
@@ -154,7 +161,7 @@ function App() {
       });
 
       const mergedById = new Map();
-      [...myOrganizedEvents, ...normalizedConfirmedGuestEvents, ...normalizedPendingRequests, ...myOnHoldEvents, ...myRenegotiatingEvents].forEach((event: EventItem) => {
+      [...normalizedOrganizedEvents, ...normalizedConfirmedGuestEvents, ...normalizedPendingRequests, ...myOnHoldEvents, ...myRenegotiatingEvents].forEach((event: EventItem) => {
         mergedById.set(event.id, event);
       });
 
