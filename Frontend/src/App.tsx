@@ -33,7 +33,6 @@ interface EventItem {
   _isMandatory?: boolean;  
   _isRenegotiating?: boolean;
   _isMandatoryVoter?: boolean;
-  _isOrganizerPending?: boolean;
   _proposedStartTime?: string;
   _proposedEndTime?: string;
   _proposedBy?: string;

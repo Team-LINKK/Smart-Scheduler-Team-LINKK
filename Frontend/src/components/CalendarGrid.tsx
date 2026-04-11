@@ -23,7 +23,6 @@ interface CalendarEvent {
   organizer?: CalendarUser;
   _isPendingRequest?: boolean;
   _isAcceptedInvitation?: boolean;
-  _isOrganizerPending?: boolean;
   parentRecurringId?: number | string;
   proposedStartTime?: string;
   proposedEndTime?: string;
@@ -126,10 +125,6 @@ const getOverlapIndexMap = (dayEvents: CalendarEvent[]): Map<number | string, nu
 };
 
 const getEventTheme = (evt: CalendarEvent) => {
-  if (evt._isOrganizerPending) {
-    return getPendingTheme();
-  }
-
   if (evt._isAcceptedInvitation && evt.status !== 'CONFIRMED') {
     return getAcceptedPendingTheme(evt.priority);
   }
@@ -218,13 +213,6 @@ const getEventThemeWithOverlap = (evt: CalendarEvent, overlapIndex: number) => {
   if (overlapIndex === 0) return getEventTheme(evt); // normal colour
   const theme = OVERLAP_THEMES[Math.min(overlapIndex, OVERLAP_THEMES.length - 1)];
   const baseTheme = getEventTheme(evt);
-  if (evt._isOrganizerPending) {
-    return {
-      ...theme,
-      ...getPendingTheme(),
-      label: baseTheme.label
-    };
-  }
   if (evt._isAcceptedInvitation && evt.status !== 'CONFIRMED') {
     return {
       ...theme,

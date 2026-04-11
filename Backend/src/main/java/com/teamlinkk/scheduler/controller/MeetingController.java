@@ -115,18 +115,6 @@ public class MeetingController {
         return dto;
     }
 
-    private boolean isOrganizerPending(Event event) {
-        if (event == null) {
-            return false;
-        }
-
-        List<EventParticipant> participants = eventParticipantRepository.findByEventId(event.getId());
-        boolean mandatoryStillPending = participants.stream()
-                .anyMatch(p -> p.isMandatory() && p.getResponseState() != MeetingState.CONFIRMED);
-
-        return event.getStatus() != MeetingState.CONFIRMED || mandatoryStillPending;
-    }
-
     // ==========================================
     // --- GET ENDPOINTS ---
     // ==========================================
@@ -208,11 +196,7 @@ public class MeetingController {
         // Securely filter: ONLY return events where this specific user is the Organizer
         List<Map<String, Object>> dtos = eventRepository.findAll().stream()
                 .filter(event -> event.getOrganizer() != null && event.getOrganizer().getId() == userId)
-                .map(event -> {
-                    Map<String, Object> dto = toEventDTO(event, guestMap, mandatoryMap, false);
-                    dto.put("_isOrganizerPending", isOrganizerPending(event));
-                    return dto;
-                })
+                .map(event -> toEventDTO(event, guestMap, mandatoryMap, false))
                 .collect(Collectors.toList());
                 
         return ResponseEntity.ok(dtos);
