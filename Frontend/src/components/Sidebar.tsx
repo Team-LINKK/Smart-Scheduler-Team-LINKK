@@ -360,6 +360,11 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
     // ─────────────────────────────────────────────────────────────────────────────
     // BRANCH B: SAVING A STANDARD MEETING
     // ─────────────────────────────────────────────────────────────────────────────
+    if (meetingType === 'GROUP' && isPrioritizationEnabled && mandatoryGuests.length === 0) {
+      setConflictError('Please add at least one priority member before saving a prioritized group meeting.');
+      return;
+    }
+
     // For ONE_ON_ONE meetings, all invitees should be marked as mandatory
     let finalMandatoryGuests = isPrioritizationEnabled ? mandatoryGuests : [];
     if (meetingType === 'ONE_ON_ONE') {
