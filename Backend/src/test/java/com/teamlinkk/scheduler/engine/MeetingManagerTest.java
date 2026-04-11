@@ -169,6 +169,34 @@ class MeetingManagerTest {
         verify(participantRepository, never()).save(any(EventParticipant.class));
     }
 
+    @Test
+    void respondToInvitationConfirmsEventWhenAllMandatoryParticipantsAccept() {
+        Event event = createMeeting(600L, Priority.HIGH);
+        event.setStatus(MeetingState.PENDING);
+
+        EventParticipant mandatoryInvitation = new EventParticipant();
+        mandatoryInvitation.setEvent(event);
+        mandatoryInvitation.setUser(organizer);
+        mandatoryInvitation.setMandatory(true);
+        mandatoryInvitation.setResponseState(MeetingState.PENDING);
+
+        EventParticipant normalInvitation = new EventParticipant();
+        normalInvitation.setEvent(event);
+        normalInvitation.setUser(organizer);
+        normalInvitation.setMandatory(false);
+        normalInvitation.setResponseState(MeetingState.ON_HOLD);
+
+        when(participantRepository.findByUserIdAndEventId(1L, 600L)).thenReturn(Optional.of(mandatoryInvitation));
+        when(participantRepository.findByEventId(600L)).thenReturn(List.of(mandatoryInvitation, normalInvitation));
+        when(eventRepository.findById(600L)).thenReturn(Optional.of(event));
+
+        meetingManager.respondToInvitation(1L, 600L, "CONFIRMED");
+
+        verify(eventRepository).save(event);
+        assertEquals(MeetingState.CONFIRMED, event.getStatus());
+        assertEquals(MeetingState.PENDING, normalInvitation.getResponseState());
+    }
+
     // Helper method using standard Setters
     private Event createMeeting(long id, Priority priority) {
         Event meeting = new GroupMeeting(); 

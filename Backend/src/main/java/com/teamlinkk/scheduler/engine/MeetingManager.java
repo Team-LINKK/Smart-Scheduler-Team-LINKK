@@ -149,6 +149,9 @@ public class MeetingManager {
     }
 
     private void processGuestInvitations(Event savedEvent) {
+        // Collect mandatory emails to avoid duplicates
+        java.util.Set<String> processedEmails = new java.util.HashSet<>();
+        
         if (savedEvent.isPrioritized() && savedEvent.getMandatoryGuestEmails() != null) {
             for (String email : savedEvent.getMandatoryGuestEmails()) {
                 String normalizedIdentifier = email == null ? "" : email.trim().toLowerCase();
@@ -165,6 +168,7 @@ public class MeetingManager {
                     invitation.setMandatory(true); 
 
                     participantRepository.save(invitation);
+                    processedEmails.add(normalizedIdentifier);
                 }
             }
         }
@@ -172,7 +176,7 @@ public class MeetingManager {
         if (savedEvent.getGuestEmails() != null) {
             for (String email : savedEvent.getGuestEmails()) {
                 String normalizedIdentifier = email == null ? "" : email.trim().toLowerCase();
-                if (!normalizedIdentifier.isEmpty()) {
+                if (!normalizedIdentifier.isEmpty() && !processedEmails.contains(normalizedIdentifier)) {
                     User guest = userRepository.findByEmail(normalizedIdentifier)
                             .orElseThrow(() -> new IllegalArgumentException("Non-existing user: " + normalizedIdentifier));
 
@@ -416,7 +420,7 @@ public class MeetingManager {
         // Release ON_HOLD normal participants
         checkAndReleaseOnHoldGuests(eventId);
     }
-    private void checkAndReleaseOnHoldGuests(Long eventId) {
+    private void checkAndReleaseOnHoldGuests(long eventId) {
             List<EventParticipant> allParticipants = participantRepository.findByEventId(eventId);
 
             boolean allMandatoryConfirmed = allParticipants.stream()
@@ -424,6 +428,11 @@ public class MeetingManager {
                     .allMatch(p -> p.getResponseState() == MeetingState.CONFIRMED);
 
             if (allMandatoryConfirmed) {
+            Event event = eventRepository.findById(eventId)
+                .orElseThrow(() -> new IllegalArgumentException("Event not found."));
+            event.setStatus(MeetingState.CONFIRMED);
+            eventRepository.save(event);
+
                 for (EventParticipant p : allParticipants) {
                     // FIX: Reset ALL normal participants to PENDING so they get the notification to approve the new time
                     if (!p.isMandatory()) {

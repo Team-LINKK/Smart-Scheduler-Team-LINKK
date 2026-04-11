@@ -22,6 +22,8 @@ interface CalendarEvent {
   mandatoryGuestEmails?: string[];
   organizer?: CalendarUser;
   _isPendingRequest?: boolean;
+  _isAcceptedInvitation?: boolean;
+  _isOrganizerPending?: boolean;
   parentRecurringId?: number | string;
   proposedStartTime?: string;
   proposedEndTime?: string;
@@ -42,14 +44,56 @@ interface CalendarGridProps {
 }
 
 // --- The Smarter Theme Engine ---
+const getAcceptedTint = (priority?: string) => {
+  switch (priority) {
+    case 'HIGH':
+      return {
+        cardBg: 'border-l-rose-400 bg-rose-500/5 border border-rose-500/15 border-dashed',
+        dotColor: 'bg-rose-400',
+        badgeBg: 'bg-rose-500/8 border-rose-500/15 text-rose-200',
+        pillBg: 'bg-rose-500/5 border-rose-500/15 text-rose-200',
+        textColor: 'text-white',
+        secondaryTextColor: 'text-slate-300',
+        tertiaryTextColor: 'text-slate-400'
+      };
+    case 'MEDIUM':
+      return {
+        cardBg: 'border-l-amber-400 bg-amber-500/5 border border-amber-500/15 border-dashed',
+        dotColor: 'bg-amber-400',
+        badgeBg: 'bg-amber-500/8 border-amber-500/15 text-amber-200',
+        pillBg: 'bg-amber-500/5 border-amber-500/15 text-amber-200',
+        textColor: 'text-white',
+        secondaryTextColor: 'text-slate-300',
+        tertiaryTextColor: 'text-slate-400'
+      };
+    default:
+      return {
+        cardBg: 'border-l-sky-400 bg-sky-500/5 border border-sky-500/15 border-dashed',
+        dotColor: 'bg-sky-400',
+        badgeBg: 'bg-sky-500/8 border-sky-500/15 text-sky-200',
+        pillBg: 'bg-sky-500/5 border-sky-500/15 text-sky-200',
+        textColor: 'text-white',
+        secondaryTextColor: 'text-slate-300',
+        tertiaryTextColor: 'text-slate-400'
+      };
+  }
+};
+
 const getPendingTheme = () => ({
   cardBg: 'border-l-slate-400 bg-slate-500/20 border border-slate-500/40 border-dashed opacity-80',
   dotColor: 'bg-slate-400',
   badgeBg: 'bg-slate-500/20 border-slate-500/40 text-slate-300',
   pillBg: 'bg-slate-500/20 border-slate-500/40 text-slate-300',
   textColor: 'text-slate-300',
+  secondaryTextColor: 'text-slate-400',
+  tertiaryTextColor: 'text-slate-500',
   ringColor: 'ring-slate-700',
   label: 'PENDING'
+});
+
+const getAcceptedPendingTheme = (priority?: string) => ({
+  ...getPendingTheme(),
+  ...getAcceptedTint(priority)
 });
 
 // Returns a map of eventId -> overlap index (0,1,2...) for events that overlap each other
@@ -82,16 +126,15 @@ const getOverlapIndexMap = (dayEvents: CalendarEvent[]): Map<number | string, nu
 };
 
 const getEventTheme = (evt: CalendarEvent) => {
-  if (evt._isPendingRequest) {
+  if (evt._isOrganizerPending) {
     return getPendingTheme();
   }
 
-  const isPersonalBlock = evt.eventType === 'PERSONAL' || 
-                         (evt.guestEmails && evt.guestEmails.length === 0) ||
-                         evt.title.toLowerCase().includes('personal');
+  if (evt._isAcceptedInvitation && evt.status !== 'CONFIRMED') {
+    return getAcceptedPendingTheme(evt.priority);
+  }
 
-  // 3. If it is NOT a personal block, and the status is PENDING *OR* PROPOSED -> Make it Grey
-  if ((evt.status === 'PENDING' || evt.status === 'PROPOSED') && !isPersonalBlock) {
+  if (evt._isPendingRequest || evt.status !== 'CONFIRMED') {
     return getPendingTheme();
   }
 
@@ -102,6 +145,8 @@ const getEventTheme = (evt: CalendarEvent) => {
       badgeBg: 'bg-rose-500/15 border-rose-500/30 text-rose-300',
       pillBg: 'bg-rose-500/10 border-rose-500/20 text-rose-200',
       textColor: 'text-white',
+      secondaryTextColor: 'text-slate-200',
+      tertiaryTextColor: 'text-slate-300',
       ringColor: 'ring-rose-900',
       label: 'HIGH'
     };
@@ -111,6 +156,8 @@ const getEventTheme = (evt: CalendarEvent) => {
       badgeBg: 'bg-amber-500/15 border-amber-500/30 text-amber-300',
       pillBg: 'bg-amber-500/10 border-amber-500/20 text-amber-200',
       textColor: 'text-white',
+      secondaryTextColor: 'text-slate-200',
+      tertiaryTextColor: 'text-slate-300',
       ringColor: 'ring-amber-900',
       label: 'MEDIUM'
     };
@@ -120,6 +167,8 @@ const getEventTheme = (evt: CalendarEvent) => {
       badgeBg: 'bg-sky-500/15 border-sky-500/30 text-sky-300',
       pillBg: 'bg-sky-500/10 border-sky-500/20 text-sky-200',
       textColor: 'text-white',
+      secondaryTextColor: 'text-slate-200',
+      tertiaryTextColor: 'text-slate-300',
       ringColor: 'ring-sky-900',
       label: 'LOW'
     };
@@ -128,7 +177,7 @@ const getEventTheme = (evt: CalendarEvent) => {
 
 const OVERLAP_THEMES = [
   { // index 0 - use normal priority theme (handled by getEventTheme)
-    cardBg: '', dotColor: '', badgeBg: '', pillBg: '', textColor: '', ringColor: '', label: ''
+    cardBg: '', dotColor: '', badgeBg: '', pillBg: '', textColor: '', secondaryTextColor: '', tertiaryTextColor: '', ringColor: '', label: ''
   },
   { // index 1 - teal/emerald
     cardBg: 'border-l-emerald-400 bg-emerald-500/15 border border-transparent',
@@ -136,6 +185,8 @@ const OVERLAP_THEMES = [
     badgeBg: 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300',
     pillBg: 'bg-emerald-500/10 border-emerald-500/20 text-emerald-200',
     textColor: 'text-white',
+    secondaryTextColor: 'text-slate-200',
+    tertiaryTextColor: 'text-slate-300',
     ringColor: 'ring-emerald-900',
     label: 'OVERLAP'
   },
@@ -145,6 +196,8 @@ const OVERLAP_THEMES = [
     badgeBg: 'bg-violet-500/15 border-violet-500/30 text-violet-300',
     pillBg: 'bg-violet-500/10 border-violet-500/20 text-violet-200',
     textColor: 'text-white',
+    secondaryTextColor: 'text-slate-200',
+    tertiaryTextColor: 'text-slate-300',
     ringColor: 'ring-violet-900',
     label: 'OVERLAP'
   },
@@ -154,6 +207,8 @@ const OVERLAP_THEMES = [
     badgeBg: 'bg-orange-500/15 border-orange-500/30 text-orange-300',
     pillBg: 'bg-orange-500/10 border-orange-500/20 text-orange-200',
     textColor: 'text-white',
+    secondaryTextColor: 'text-slate-200',
+    tertiaryTextColor: 'text-slate-300',
     ringColor: 'ring-orange-900',
     label: 'OVERLAP'
   },
@@ -162,7 +217,22 @@ const OVERLAP_THEMES = [
 const getEventThemeWithOverlap = (evt: CalendarEvent, overlapIndex: number) => {
   if (overlapIndex === 0) return getEventTheme(evt); // normal colour
   const theme = OVERLAP_THEMES[Math.min(overlapIndex, OVERLAP_THEMES.length - 1)];
-  return { ...theme, label: getEventTheme(evt).label }; // keep the real priority label
+  const baseTheme = getEventTheme(evt);
+  if (evt._isOrganizerPending) {
+    return {
+      ...theme,
+      ...getPendingTheme(),
+      label: baseTheme.label
+    };
+  }
+  if (evt._isAcceptedInvitation && evt.status !== 'CONFIRMED') {
+    return {
+      ...theme,
+      ...getAcceptedTint(evt.priority),
+      label: baseTheme.label
+    };
+  }
+  return { ...theme, label: baseTheme.label }; // keep the real priority label
 };
 
 // --- The Apple-Style Living Time Line ---
@@ -783,10 +853,10 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
                                 <span className={`w-2 h-2 rounded-full flex-shrink-0 ${theme.dotColor}`} />
                                 <span className={`text-xs font-semibold truncate ${theme.textColor}`}>{evt.title}</span>
                               </div>
-                              <p className={`text-[10px] mt-0.5 truncate ${theme.textColor === 'text-white' ? 'text-indigo-200' : 'text-slate-400'}`}>
+                              <p className={`text-[10px] mt-0.5 truncate ${theme.secondaryTextColor}`}>
                                 {getParticipantText(evt)}
                               </p>
-                              <p className={`text-[10px] pl-3.5 ${theme.textColor === 'text-white' ? 'text-slate-300' : 'text-slate-500'}`}>
+                              <p className={`text-[10px] pl-3.5 ${theme.tertiaryTextColor}`}>
                                 {start.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true })}
                               </p>
                             </div>
@@ -829,10 +899,10 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
                               </div>
                             )}
 
-                            <p className={`text-[10px] mt-0.5 truncate ${theme.textColor === 'text-white' ? 'text-indigo-200' : 'text-slate-400'}`}>
+                            <p className={`text-[10px] mt-0.5 truncate ${theme.secondaryTextColor}`}>
                               {getParticipantText(evt)}
                             </p>
-                            <p className={`text-[10px] pl-3.5 ${theme.textColor === 'text-white' ? 'text-slate-300' : 'text-slate-500'}`}>
+                            <p className={`text-[10px] pl-3.5 ${theme.tertiaryTextColor}`}>
                               {start.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true })}
                             </p>
                           </div>

@@ -24,6 +24,7 @@ interface EventItem {
   status?: string;
   organizer?: User;
   _isPendingRequest?: boolean;
+  _isAcceptedInvitation?: boolean;
   parentRecurringId?: number | string; // 👇 NEW: So the frontend knows it's a series
   _isOnHold?: boolean;               
   _onHoldMessage?: string;            
@@ -32,6 +33,7 @@ interface EventItem {
   _isMandatory?: boolean;  
   _isRenegotiating?: boolean;
   _isMandatoryVoter?: boolean;
+  _isOrganizerPending?: boolean;
   _proposedStartTime?: string;
   _proposedEndTime?: string;
   _proposedBy?: string;
@@ -126,9 +128,14 @@ function App() {
       let myRenegotiatingEvents: EventItem[] = renegotiatingRes.ok ? await renegotiatingRes.json() : [];
       setRenegotiatingEvents(myRenegotiatingEvents);
 
-      // 3. Mark pending requests so the UI styles them correctly
+      // 3. Mark pending requests and accepted invitations so the UI styles them correctly
       const normalizedPendingRequests = pendingRequestEvents.map((event: EventItem) => ({
         ...event, _isPendingRequest: true,
+      }));
+
+      const normalizedConfirmedGuestEvents = myConfirmedGuestEvents.map((event: EventItem) => ({
+        ...event,
+        _isAcceptedInvitation: true,
       }));
 
       // 🚀 NEW: DEDUPLICATE RECURRING REQUESTS!
@@ -148,7 +155,7 @@ function App() {
       });
 
       const mergedById = new Map();
-      [...myOrganizedEvents, ...myConfirmedGuestEvents, ...normalizedPendingRequests, ...myOnHoldEvents, ...myRenegotiatingEvents].forEach((event: EventItem) => {
+      [...myOrganizedEvents, ...normalizedConfirmedGuestEvents, ...normalizedPendingRequests, ...myOnHoldEvents, ...myRenegotiatingEvents].forEach((event: EventItem) => {
         mergedById.set(event.id, event);
       });
 

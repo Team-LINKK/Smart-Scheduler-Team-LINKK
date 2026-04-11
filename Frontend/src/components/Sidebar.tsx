@@ -98,6 +98,36 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
     return `${year}-${month}-${day}`;
   };
 
+  const formatTimeToInput = (dateValue: Date) => {
+    const hours = String(dateValue.getHours()).padStart(2, '0');
+    const minutes = String(dateValue.getMinutes()).padStart(2, '0');
+    return `${hours}:${minutes}`;
+  };
+
+  const getDefaultTimeWindow = () => {
+    const now = new Date();
+    const startTime = new Date(now);
+
+    if (startTime.getMinutes() !== 0 || startTime.getSeconds() !== 0 || startTime.getMilliseconds() !== 0) {
+      startTime.setHours(startTime.getHours() + 1, 0, 0, 0);
+    } else {
+      startTime.setMinutes(0, 0, 0);
+    }
+
+    const endTime = new Date(startTime);
+    endTime.setHours(endTime.getHours() + 2);
+
+    return { startTime, endTime };
+  };
+
+  const applyDefaultEventWindow = () => {
+    const { startTime, endTime } = getDefaultTimeWindow();
+    setFromDate(formatDateToInput(startTime));
+    setFromTime(formatTimeToInput(startTime));
+    setToDate(formatDateToInput(endTime));
+    setToTime(formatTimeToInput(endTime));
+  };
+
   const parseInputDate = (value: string) => {
     if (!value) return null;
     const parsed = new Date(`${value}T00:00:00`);
@@ -114,6 +144,11 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
     setEventTitle(`Appointment request with ${requestedUser.name}`);
     setEventDescription('Appointment request');
   }, [requestedUser]);
+
+  useEffect(() => {
+    if (!isSidebarOpen) return;
+    applyDefaultEventWindow();
+  }, [isSidebarOpen]);
 
   const handleCloseSidebar = () => {
     setIsSidebarOpen(false);
@@ -148,10 +183,7 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
   const resetForm = () => {
     setEventTitle('');
     setEventDescription('');
-    setFromDate('');
-    setFromTime('');
-    setToDate('');
-    setToTime('');
+    applyDefaultEventWindow();
     setEventPriority('No priority');
     setMeetingType('PERSONAL');
     setGuestEmail('');
@@ -328,6 +360,12 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
     // ─────────────────────────────────────────────────────────────────────────────
     // BRANCH B: SAVING A STANDARD MEETING
     // ─────────────────────────────────────────────────────────────────────────────
+    // For ONE_ON_ONE meetings, all invitees should be marked as mandatory
+    let finalMandatoryGuests = isPrioritizationEnabled ? mandatoryGuests : [];
+    if (meetingType === 'ONE_ON_ONE') {
+      finalMandatoryGuests = guests; // All guests are mandatory for ONE_ON_ONE
+    }
+
     const newMeeting = {
       eventType: meetingType,
       title: eventTitle,
@@ -338,8 +376,8 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
       status: "CONFIRMED", 
       organizer: { id: currentUser.id },
       guestEmails: guests,
-      mandatoryGuestEmails: isPrioritizationEnabled ? mandatoryGuests : [],
-      isPrioritized: isPrioritizationEnabled 
+      mandatoryGuestEmails: finalMandatoryGuests,
+      isPrioritized: isPrioritizationEnabled || meetingType === 'ONE_ON_ONE'
     };
 
     try {
