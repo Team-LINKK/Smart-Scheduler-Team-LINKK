@@ -21,6 +21,7 @@ import com.teamlinkk.scheduler.enums.Priority;
 import com.teamlinkk.scheduler.models.Event;
 import com.teamlinkk.scheduler.models.EventParticipant; 
 import com.teamlinkk.scheduler.models.GroupMeeting;
+import com.teamlinkk.scheduler.models.PersonalMeeting;
 import com.teamlinkk.scheduler.models.OneOnOneMeeting;
 import com.teamlinkk.scheduler.models.TimeSlot;
 import com.teamlinkk.scheduler.models.User;
@@ -51,6 +52,7 @@ public class MeetingManager {
 
         event.setOrganizer(organizer);
         validateNoSelfInvitation(event, organizer);
+        validateRequiredMembers(event);
         TimeSlot slot = new TimeSlot(event.getStartTime(), event.getEndTime());
         List<Event> conflictingEvents = excludeCancelledEvents(
             eventRepository.findOverlappingEvents(organizer.getId(), slot.getStart(), slot.getEnd())
@@ -92,7 +94,8 @@ public class MeetingManager {
                 .orElseThrow(() -> new IllegalArgumentException("Organizer not found"));
         event.setOrganizer(organizer);
         validateNoSelfInvitation(event, organizer);
-        event.setStatus(MeetingState.PENDING);
+        validateRequiredMembers(event);
+        event.setStatus(getInitialStatus(event));
 
         boolean rescuedPrioritized = event.isPrioritized(); 
         List<String> rescuedNormalEmails = event.getGuestEmails();
@@ -116,6 +119,7 @@ public class MeetingManager {
                 .orElseThrow(() -> new IllegalArgumentException("Organizer not found"));
         event.setOrganizer(organizer);
         validateNoSelfInvitation(event, organizer);
+        validateRequiredMembers(event);
 
         TimeSlot slot = new TimeSlot(event.getStartTime(), event.getEndTime());
         List<Event> conflictingEvents = excludeCancelledEvents(
@@ -131,7 +135,7 @@ public class MeetingManager {
             }
         }
 
-        event.setStatus(MeetingState.PENDING);
+        event.setStatus(getInitialStatus(event));
 
         boolean rescuedPrioritized = event.isPrioritized();
         List<String> rescuedNormalEmails = event.getGuestEmails();
@@ -149,6 +153,9 @@ public class MeetingManager {
     }
 
     private void processGuestInvitations(Event savedEvent) {
+        // Collect mandatory emails to avoid duplicates
+        java.util.Set<String> processedEmails = new java.util.HashSet<>();
+        
         if (savedEvent.isPrioritized() && savedEvent.getMandatoryGuestEmails() != null) {
             for (String email : savedEvent.getMandatoryGuestEmails()) {
                 String normalizedIdentifier = email == null ? "" : email.trim().toLowerCase();
@@ -165,6 +172,7 @@ public class MeetingManager {
                     invitation.setMandatory(true); 
 
                     participantRepository.save(invitation);
+                    processedEmails.add(normalizedIdentifier);
                 }
             }
         }
@@ -172,7 +180,7 @@ public class MeetingManager {
         if (savedEvent.getGuestEmails() != null) {
             for (String email : savedEvent.getGuestEmails()) {
                 String normalizedIdentifier = email == null ? "" : email.trim().toLowerCase();
-                if (!normalizedIdentifier.isEmpty()) {
+                if (!normalizedIdentifier.isEmpty() && !processedEmails.contains(normalizedIdentifier)) {
                     User guest = userRepository.findByEmail(normalizedIdentifier)
                             .orElseThrow(() -> new IllegalArgumentException("Non-existing user: " + normalizedIdentifier));
 
@@ -224,6 +232,23 @@ public class MeetingManager {
         }
 
         return false;
+    }
+
+    private void validateRequiredMembers(Event event) {
+        if (!(event instanceof OneOnOneMeeting) && !(event instanceof GroupMeeting)) {
+            return;
+        }
+
+        boolean hasGuestMembers = event.getGuestEmails() != null && !event.getGuestEmails().isEmpty();
+        boolean hasMandatoryMembers = event.getMandatoryGuestEmails() != null && !event.getMandatoryGuestEmails().isEmpty();
+
+        if (!hasGuestMembers && !hasMandatoryMembers) {
+            throw new IllegalArgumentException("One-on-one and group meetings must have at least one member.");
+        }
+    }
+
+    private MeetingState getInitialStatus(Event event) {
+        return event instanceof PersonalMeeting ? MeetingState.CONFIRMED : MeetingState.PENDING;
     }
 
     private List<Event> excludeCancelledEvents(List<Event> events) {
@@ -416,7 +441,7 @@ public class MeetingManager {
         // Release ON_HOLD normal participants
         checkAndReleaseOnHoldGuests(eventId);
     }
-    private void checkAndReleaseOnHoldGuests(Long eventId) {
+    private void checkAndReleaseOnHoldGuests(long eventId) {
             List<EventParticipant> allParticipants = participantRepository.findByEventId(eventId);
 
             boolean allMandatoryConfirmed = allParticipants.stream()
@@ -424,6 +449,11 @@ public class MeetingManager {
                     .allMatch(p -> p.getResponseState() == MeetingState.CONFIRMED);
 
             if (allMandatoryConfirmed) {
+            Event event = eventRepository.findById(eventId)
+                .orElseThrow(() -> new IllegalArgumentException("Event not found."));
+            event.setStatus(MeetingState.CONFIRMED);
+            eventRepository.save(event);
+
                 for (EventParticipant p : allParticipants) {
                     // FIX: Reset ALL normal participants to PENDING so they get the notification to approve the new time
                     if (!p.isMandatory()) {

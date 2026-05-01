@@ -27,6 +27,8 @@ import com.teamlinkk.scheduler.enums.MeetingState;
 import com.teamlinkk.scheduler.exception.ScheduleConflictException;
 import com.teamlinkk.scheduler.models.Event;
 import com.teamlinkk.scheduler.models.EventParticipant;
+import com.teamlinkk.scheduler.models.GroupMeeting;
+import com.teamlinkk.scheduler.models.OneOnOneMeeting;
 import com.teamlinkk.scheduler.models.TimeSlot;
 import com.teamlinkk.scheduler.models.User;
 
@@ -102,12 +104,12 @@ public class MeetingController {
         List<String> mandatory = mandatoryMap.getOrDefault(event.getId(), new ArrayList<>());
         dto.put("mandatoryGuestEmails", mandatory);
         
-        if (emails.isEmpty()) {
-            dto.put("eventType", "PERSONAL");
-        } else if (emails.size() == 1) {
+        if (event instanceof OneOnOneMeeting) {
             dto.put("eventType", "ONE_ON_ONE");
-        } else {
+        } else if (event instanceof GroupMeeting) {
             dto.put("eventType", "GROUP");
+        } else {
+            dto.put("eventType", "PERSONAL");
         }
 
         return dto;
