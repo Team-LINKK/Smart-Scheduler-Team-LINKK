@@ -12,6 +12,7 @@ public interface EventParticipantRepository extends JpaRepository<EventParticipa
     List<EventParticipant> findByUserIdAndResponseState(Long userId, MeetingState state);
     List<EventParticipant> findByUserId(Long userId);
     List<EventParticipant> findByEventId(Long eventId);
+    List<EventParticipant> findAllByUserIdAndResponseStateIn(Long userId, List<MeetingState> states);
     
     Optional<EventParticipant> findByUserIdAndEventId(Long userId, Long eventId);
 

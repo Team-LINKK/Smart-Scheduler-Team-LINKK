@@ -1,4 +1,20 @@
 {
     "java.configuration.updateBuildConfiguration": "interactive",
-    "java.compile.nullAnalysis.mode": "automatic"
+    "java.compile.nullAnalysis.mode": "automatic",
+
+    // 🔴 LIMIT Java memory (very important)
+    "java.jdt.ls.vmargs": "-Xms256m -Xmx1024m -XX:+UseG1GC -XX:+UseStringDeduplication",
+
+    // 🔴 STOP constant background compiling
+    "java.autobuild.enabled": false,
+
+    // 🔴 REDUCE file watching load
+    "files.watcherExclude": {
+        "**/target/**": true,
+        "**/.git/**": true,
+        "**/node_modules/**": true
+    },
+
+    // 🔴 OPTIONAL: disable Spring Boot heavy features
+    "spring-boot.ls.enabled": false
 }

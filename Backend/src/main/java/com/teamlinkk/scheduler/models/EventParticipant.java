@@ -1,7 +1,10 @@
 package com.teamlinkk.scheduler.models;
 
+import java.time.LocalDateTime;
+
 import com.teamlinkk.scheduler.enums.MeetingState;
 import com.teamlinkk.scheduler.enums.Priority;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -12,8 +15,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
-import jakarta.persistence.Table;
-import java.time.LocalDateTime; // <-- ADDED THIS IMPORT
+import jakarta.persistence.Table; // <-- ADDED THIS IMPORT
 
 /**
  * Wraps a User participating in a specific event.
@@ -37,15 +39,16 @@ public class EventParticipant {
     private Event event;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "user_priority", nullable = false)
+    @Column(name = "user_priority", nullable = false, length = 50)
     private Priority userPriority;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "event_priority", nullable = false)
+    @Column(name = "event_priority", nullable = false, length = 50)
     private Priority eventPriority;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "response_state", nullable = false)
+    // Ensure response_state matches the others for consistency
+    @Column(name = "response_state", nullable = false, length = 50)
     private MeetingState responseState;
 
     // Kavindu's Mandatory Flag

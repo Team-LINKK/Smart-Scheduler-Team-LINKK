@@ -20,6 +20,9 @@ import com.teamlinkk.scheduler.enums.MeetingState;
 import com.teamlinkk.scheduler.enums.Priority;
 import com.teamlinkk.scheduler.models.Event;
 import com.teamlinkk.scheduler.models.EventParticipant; 
+import com.teamlinkk.scheduler.models.GroupMeeting;
+import com.teamlinkk.scheduler.models.PersonalMeeting;
+import com.teamlinkk.scheduler.models.OneOnOneMeeting;
 import com.teamlinkk.scheduler.models.TimeSlot;
 import com.teamlinkk.scheduler.models.User;
 import com.teamlinkk.scheduler.exception.ScheduleConflictException;
@@ -30,15 +33,21 @@ public class MeetingManager {
     private final EventRepository eventRepository;
     private final UserRepository userRepository;
     private final EventParticipantRepository participantRepository;
+    private final AuditService auditService;
 
-    public MeetingManager(EventRepository eventRepository, UserRepository userRepository, EventParticipantRepository participantRepository) {
+    public MeetingManager(EventRepository eventRepository,
+                          UserRepository userRepository,
+                          EventParticipantRepository participantRepository,
+                          AuditService auditService) {
         this.eventRepository = eventRepository;
         this.userRepository = userRepository;
         this.participantRepository = participantRepository;
+        this.auditService = auditService;
     }
 
     public boolean checkAvailability(@NonNull User user, @NonNull TimeSlot timeSlot) {
-        return !eventRepository.existsOverlappingEvent(user.getId(), timeSlot.getStart(), timeSlot.getEnd());
+        List<Event> overlappingEvents = eventRepository.findOverlappingEvents(user.getId(), timeSlot.getStart(), timeSlot.getEnd());
+        return excludeCancelledEvents(overlappingEvents).isEmpty();
     }
 
     @SuppressWarnings("null")
@@ -47,8 +56,12 @@ public class MeetingManager {
                 .orElseThrow(() -> new IllegalArgumentException("Organizer not found"));
 
         event.setOrganizer(organizer);
+        validateNoSelfInvitation(event, organizer);
+        validateRequiredMembers(event);
         TimeSlot slot = new TimeSlot(event.getStartTime(), event.getEndTime());
-        List<Event> conflictingEvents = eventRepository.findOverlappingEvents(organizer.getId(), slot.getStart(), slot.getEnd());
+        List<Event> conflictingEvents = excludeCancelledEvents(
+            eventRepository.findOverlappingEvents(organizer.getId(), slot.getStart(), slot.getEnd())
+        );
         Map<String, Object> response = new HashMap<>();
 
         if (conflictingEvents.isEmpty()) {
@@ -85,7 +98,9 @@ public class MeetingManager {
         User organizer = userRepository.findById(event.getOrganizer().getId())
                 .orElseThrow(() -> new IllegalArgumentException("Organizer not found"));
         event.setOrganizer(organizer);
-        event.setStatus(MeetingState.PENDING);
+        validateNoSelfInvitation(event, organizer);
+        validateRequiredMembers(event);
+        event.setStatus(getInitialStatus(event));
 
         boolean rescuedPrioritized = event.isPrioritized(); 
         List<String> rescuedNormalEmails = event.getGuestEmails();
@@ -93,35 +108,42 @@ public class MeetingManager {
 
         Event savedEvent = eventRepository.save(event);
 
-        savedEvent.setPrioritized(rescuedPrioritized); 
+        savedEvent.setPrioritized(rescuedPrioritized);
         savedEvent.setGuestEmails(rescuedNormalEmails);
         savedEvent.setMandatoryGuestEmails(rescuedMandatoryEmails);
 
         processGuestInvitations(savedEvent);
 
+        auditService.logCreate(savedEvent, organizer.getId());
+
         return savedEvent;
     }
 
-    @Transactional 
+    @Transactional
     @SuppressWarnings("null")
     public Event confirmAndReplace(@NonNull Event event) {
         User organizer = userRepository.findById(event.getOrganizer().getId())
                 .orElseThrow(() -> new IllegalArgumentException("Organizer not found"));
         event.setOrganizer(organizer);
+        validateNoSelfInvitation(event, organizer);
+        validateRequiredMembers(event);
 
         TimeSlot slot = new TimeSlot(event.getStartTime(), event.getEndTime());
-        List<Event> conflictingEvents = eventRepository.findOverlappingEvents(organizer.getId(), slot.getStart(), slot.getEnd());
+        List<Event> conflictingEvents = excludeCancelledEvents(
+            eventRepository.findOverlappingEvents(organizer.getId(), slot.getStart(), slot.getEnd())
+        );
 
         for (Event existingEvent : conflictingEvents) {
             int comparison = comparePriority(event.getPriority(), existingEvent.getPriority());
             if (comparison > 0) {
+                auditService.logCancel(existingEvent, organizer.getId());
                 eventRepository.delete(existingEvent);
             } else {
                 throw new ScheduleConflictException("Replacement failed because an existing event has equal or higher priority.");
             }
         }
 
-        event.setStatus(MeetingState.PENDING);
+        event.setStatus(getInitialStatus(event));
 
         boolean rescuedPrioritized = event.isPrioritized();
         List<String> rescuedNormalEmails = event.getGuestEmails();
@@ -134,11 +156,16 @@ public class MeetingManager {
         savedEvent.setMandatoryGuestEmails(rescuedMandatoryEmails);
 
         processGuestInvitations(savedEvent);
-        
+
+        auditService.logCreate(savedEvent, organizer.getId());
+
         return savedEvent;
     }
 
     private void processGuestInvitations(Event savedEvent) {
+        // Collect mandatory emails to avoid duplicates
+        java.util.Set<String> processedEmails = new java.util.HashSet<>();
+        
         if (savedEvent.isPrioritized() && savedEvent.getMandatoryGuestEmails() != null) {
             for (String email : savedEvent.getMandatoryGuestEmails()) {
                 String normalizedIdentifier = email == null ? "" : email.trim().toLowerCase();
@@ -155,6 +182,7 @@ public class MeetingManager {
                     invitation.setMandatory(true); 
 
                     participantRepository.save(invitation);
+                    processedEmails.add(normalizedIdentifier);
                 }
             }
         }
@@ -162,7 +190,7 @@ public class MeetingManager {
         if (savedEvent.getGuestEmails() != null) {
             for (String email : savedEvent.getGuestEmails()) {
                 String normalizedIdentifier = email == null ? "" : email.trim().toLowerCase();
-                if (!normalizedIdentifier.isEmpty()) {
+                if (!normalizedIdentifier.isEmpty() && !processedEmails.contains(normalizedIdentifier)) {
                     User guest = userRepository.findByEmail(normalizedIdentifier)
                             .orElseThrow(() -> new IllegalArgumentException("Non-existing user: " + normalizedIdentifier));
 
@@ -185,6 +213,64 @@ public class MeetingManager {
         }
     }
 
+    private void validateNoSelfInvitation(Event event, User organizer) {
+        if (!(event instanceof OneOnOneMeeting) && !(event instanceof GroupMeeting)) {
+            return;
+        }
+
+        String organizerEmail = organizer.getEmail() == null ? "" : organizer.getEmail().trim().toLowerCase();
+        if (organizerEmail.isEmpty()) {
+            return;
+        }
+
+        if (containsEmail(event.getGuestEmails(), organizerEmail)
+                || containsEmail(event.getMandatoryGuestEmails(), organizerEmail)) {
+            throw new IllegalArgumentException("Organizer email cannot be added as a guest.");
+        }
+    }
+
+    private boolean containsEmail(List<String> emails, String targetEmail) {
+        if (emails == null || targetEmail == null || targetEmail.isEmpty()) {
+            return false;
+        }
+
+        for (String email : emails) {
+            String normalizedEmail = email == null ? "" : email.trim().toLowerCase();
+            if (targetEmail.equals(normalizedEmail)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private void validateRequiredMembers(Event event) {
+        if (!(event instanceof OneOnOneMeeting) && !(event instanceof GroupMeeting)) {
+            return;
+        }
+
+        boolean hasGuestMembers = event.getGuestEmails() != null && !event.getGuestEmails().isEmpty();
+        boolean hasMandatoryMembers = event.getMandatoryGuestEmails() != null && !event.getMandatoryGuestEmails().isEmpty();
+
+        if (!hasGuestMembers && !hasMandatoryMembers) {
+            throw new IllegalArgumentException("One-on-one and group meetings must have at least one member.");
+        }
+    }
+
+    private MeetingState getInitialStatus(Event event) {
+        return event instanceof PersonalMeeting ? MeetingState.CONFIRMED : MeetingState.PENDING;
+    }
+
+    private List<Event> excludeCancelledEvents(List<Event> events) {
+        if (events == null || events.isEmpty()) {
+            return List.of();
+        }
+
+        return events.stream()
+                .filter(e -> e != null && e.getStatus() != MeetingState.CANCELLED)
+                .toList();
+    }
+
     // =========================================================================
     // THE NEGOTIATION ENGINE: BULLETPROOF FIX
     // =========================================================================
@@ -196,19 +282,18 @@ public class MeetingManager {
         EventParticipant invitation = participantRepository.findByUserIdAndEventId(userId, eventId)
                 .orElseThrow(() -> new IllegalArgumentException("Invitation not found."));
 
+        // Save the individual's response
         invitation.setResponseState(newState);
         participantRepository.save(invitation);
 
-        // Fetch the REAL event directly to bypass proxy issues
-        Event realEvent = eventRepository.findById(eventId)
-                .orElseThrow(() -> new IllegalArgumentException("Event not found."));
-
-        if (newState == MeetingState.REJECTED) {
-            // Force the entire event to cancel
+        // FIX: Only cancel the entire event if a MANDATORY participant rejects it.
+        // If a normal participant rejects, they just quietly decline and the meeting continues!
+        if (newState == MeetingState.REJECTED && invitation.isMandatory()) {
+            Event realEvent = eventRepository.findById(eventId).orElseThrow();
+            auditService.logCancel(realEvent, userId);
             realEvent.setStatus(MeetingState.CANCELLED);
             eventRepository.save(realEvent);
 
-            // Update all OTHER guests so they trigger the Red Alert in their UI
             List<EventParticipant> allParticipants = participantRepository.findByEventId(eventId);
             for (EventParticipant p : allParticipants) {
                 if (p.getId() != invitation.getId()) {
@@ -216,11 +301,9 @@ public class MeetingManager {
                     participantRepository.save(p);
                 }
             }
-        } else if (newState == MeetingState.CONFIRMED) {
-            realEvent.setStatus(MeetingState.CONFIRMED);
-            eventRepository.save(realEvent);
         }
 
+        // Release ON_HOLD guests if a mandatory person just confirmed
         if (invitation.isMandatory() && newState == MeetingState.CONFIRMED) {
             checkAndReleaseOnHoldGuests(eventId);
         }
@@ -228,14 +311,108 @@ public class MeetingManager {
 
     @Transactional
     public void proposeNewTime(Long userId, Long eventId, LocalDateTime newStart, LocalDateTime newEnd) {
-        EventParticipant invitation = participantRepository.findByUserIdAndEventId(userId, eventId)
+        EventParticipant proposer = participantRepository.findByUserIdAndEventId(userId, eventId)
                 .orElseThrow(() -> new IllegalArgumentException("Invitation not found for counter-proposal."));
 
-        invitation.setProposedStartTime(newStart);
-        invitation.setProposedEndTime(newEnd);
-        invitation.setResponseState(MeetingState.RESCHEDULE_REQUIRED);
-        
-        participantRepository.save(invitation);
+        if (!proposer.isMandatory()) {
+            throw new IllegalArgumentException("Only mandatory participants can propose a new time.");
+        }
+
+        // Save proposed times on the event itself
+        Event event = eventRepository.findById(eventId)
+                .orElseThrow(() -> new IllegalArgumentException("Event not found."));
+        event.setProposedStartTime(newStart);
+        event.setProposedEndTime(newEnd);
+        event.setStatus(MeetingState.PROPOSED);
+        eventRepository.save(event);
+
+        // Mark the proposer
+        proposer.setProposedStartTime(newStart);
+        proposer.setProposedEndTime(newEnd);
+        proposer.setResponseState(MeetingState.PROPOSED);
+        participantRepository.save(proposer);
+
+        // Notify all other mandatory participants — they need to vote
+        List<EventParticipant> allParticipants = participantRepository.findByEventId(eventId);
+        for (EventParticipant p : allParticipants) {
+            if (p.getId() != proposer.getId() && p.isMandatory()) {
+                p.setProposedStartTime(newStart);
+                p.setProposedEndTime(newEnd);
+                p.setResponseState(MeetingState.RESCHEDULE_REQUIRED);
+                participantRepository.save(p);
+            }
+            // Notify normal/ON_HOLD participants that renegotiation is happening
+            if (!p.isMandatory() && p.getResponseState() == MeetingState.ON_HOLD) {
+                p.setResponseState(MeetingState.RESCHEDULE_REQUIRED);
+                participantRepository.save(p);
+            }
+        }
+    }
+
+    @Transactional
+    public void voteOnProposal(Long userId, Long eventId, String vote) {
+        EventParticipant voter = participantRepository.findByUserIdAndEventId(userId, eventId)
+                .orElseThrow(() -> new IllegalArgumentException("Participant not found."));
+
+        Event event = eventRepository.findById(eventId)
+                .orElseThrow(() -> new IllegalArgumentException("Event not found."));
+
+        List<EventParticipant> allParticipants = participantRepository.findByEventId(eventId);
+
+        if ("ACCEPT".equalsIgnoreCase(vote)) {
+            voter.setResponseState(MeetingState.CONFIRMED);
+            voter.setProposedStartTime(null);
+            voter.setProposedEndTime(null);
+            participantRepository.save(voter);
+
+            // Check if ALL mandatory participants have now confirmed
+            boolean allMandatoryAccepted = allParticipants.stream()
+                    .filter(EventParticipant::isMandatory)
+                    .allMatch(p -> p.getResponseState() == MeetingState.CONFIRMED);
+
+            if (allMandatoryAccepted) {
+                // Apply the proposed time to the event permanently
+                event.setStartTime(event.getProposedStartTime());
+                event.setEndTime(event.getProposedEndTime());
+                event.setProposedStartTime(null);
+                event.setProposedEndTime(null);
+                event.setStatus(MeetingState.CONFIRMED);
+                eventRepository.save(event);
+
+                // Release ALL normal participants back to PENDING to approve the new time
+                for (EventParticipant p : allParticipants) {
+                    if (!p.isMandatory()) {
+                        p.setResponseState(MeetingState.PENDING);
+                        p.setProposedStartTime(null);
+                        p.setProposedEndTime(null);
+                        participantRepository.save(p);
+                    }
+                }
+            }
+
+        } else if ("REJECT".equalsIgnoreCase(vote)) {
+            // Revert event back to original time and status
+            MeetingState previousStatus = event.getStatus();
+            event.setProposedStartTime(null);
+            event.setProposedEndTime(null);
+            event.setStatus(MeetingState.CONFIRMED);
+            eventRepository.save(event);
+            auditService.logStatusChange(event, previousStatus, userId);
+
+            // Notify everyone with CANCELLED state so they see the rejection alert
+            for (EventParticipant p : allParticipants) {
+                if (p.isMandatory()) {
+                    p.setProposedStartTime(null);
+                    p.setProposedEndTime(null);
+                    p.setResponseState(MeetingState.CANCELLED);
+                    participantRepository.save(p);
+                }
+                if (!p.isMandatory()) {
+                    p.setResponseState(MeetingState.CANCELLED);
+                    participantRepository.save(p);
+                }
+            }
+        }
     }
 
     @Transactional
@@ -250,47 +427,70 @@ public class MeetingManager {
         EventParticipant invitation = participantRepository.findByUserIdAndEventId(guestId, eventId)
                 .orElseThrow(() -> new IllegalArgumentException("Invitation bridge not found."));
 
-        if (invitation.getResponseState() != MeetingState.RESCHEDULE_REQUIRED) {
+        // FIX 1: Look for the actual proposer!
+        if (invitation.getResponseState() != MeetingState.PROPOSED) {
             throw new IllegalArgumentException("This guest has not proposed a new time.");
         }
 
-        event.setStartTime(invitation.getProposedStartTime());
-        event.setEndTime(invitation.getProposedEndTime());
+        // FIX 2: Apply the master proposed time safely to the event
+        LocalDateTime oldStart = event.getStartTime();
+        LocalDateTime oldEnd = event.getEndTime();
+        event.setStartTime(event.getProposedStartTime());
+        event.setEndTime(event.getProposedEndTime());
+        event.setProposedStartTime(null);
+        event.setProposedEndTime(null);
         event.setStatus(MeetingState.CONFIRMED);
         eventRepository.save(event);
 
-        invitation.setProposedStartTime(null);
-        invitation.setProposedEndTime(null);
-        invitation.setResponseState(MeetingState.CONFIRMED);
-        participantRepository.save(invitation);
+        auditService.logReschedule(event, oldStart, oldEnd, organizerId);
 
-        if (invitation.isMandatory()) {
-            checkAndReleaseOnHoldGuests(eventId);
-        }
-    }
-
-    private void checkAndReleaseOnHoldGuests(Long eventId) {
+        // FIX 3: Confirm ALL mandatory participants (both the PROPOSER and the VOTERS)
         List<EventParticipant> allParticipants = participantRepository.findByEventId(eventId);
+        for (EventParticipant p : allParticipants) {
+            if (p.isMandatory() && (p.getResponseState() == MeetingState.RESCHEDULE_REQUIRED || p.getResponseState() == MeetingState.PROPOSED)) {
+                p.setProposedStartTime(null);
+                p.setProposedEndTime(null);
+                p.setResponseState(MeetingState.CONFIRMED);
+                participantRepository.save(p);
+            }
+        }
 
-        boolean allMandatoryConfirmed = allParticipants.stream()
-                .filter(EventParticipant::isMandatory)
-                .allMatch(p -> p.getResponseState() == MeetingState.CONFIRMED);
+        // Release ON_HOLD normal participants
+        checkAndReleaseOnHoldGuests(eventId);
+    }
+    private void checkAndReleaseOnHoldGuests(long eventId) {
+            List<EventParticipant> allParticipants = participantRepository.findByEventId(eventId);
 
-        if (allMandatoryConfirmed) {
-            for (EventParticipant p : allParticipants) {
-                if (p.getResponseState() == MeetingState.ON_HOLD) {
-                    p.setResponseState(MeetingState.PENDING);
-                    participantRepository.save(p);
+            boolean allMandatoryConfirmed = allParticipants.stream()
+                    .filter(EventParticipant::isMandatory)
+                    .allMatch(p -> p.getResponseState() == MeetingState.CONFIRMED);
+
+            if (allMandatoryConfirmed) {
+            Event event = eventRepository.findById(eventId)
+                .orElseThrow(() -> new IllegalArgumentException("Event not found."));
+            event.setStatus(MeetingState.CONFIRMED);
+            eventRepository.save(event);
+
+                for (EventParticipant p : allParticipants) {
+                    // FIX: Reset ALL normal participants to PENDING so they get the notification to approve the new time
+                    if (!p.isMandatory()) {
+                        p.setResponseState(MeetingState.PENDING);
+                        p.setProposedStartTime(null);
+                        p.setProposedEndTime(null);
+                        participantRepository.save(p);
+                    }
                 }
             }
         }
-    }
 
     @Transactional
     public void cancelMeeting(long id) {
         Event event = eventRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Meeting with ID " + id + " not found"));
-        
+
+        Long performedByUserId = event.getOrganizer() != null ? event.getOrganizer().getId() : null;
+        auditService.logCancel(event, performedByUserId);
+
         event.setStatus(MeetingState.CANCELLED);
         eventRepository.save(event);
 
