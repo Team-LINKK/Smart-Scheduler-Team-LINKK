@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.teamlinkk.scheduler.dao.EventParticipantRepository;
 import com.teamlinkk.scheduler.dao.EventRepository;
 import com.teamlinkk.scheduler.dao.UserRepository;
+import com.teamlinkk.scheduler.engine.AuditService;
 import com.teamlinkk.scheduler.engine.MeetingManager;
 import com.teamlinkk.scheduler.enums.MeetingState;
 import com.teamlinkk.scheduler.exception.ScheduleConflictException;
@@ -41,15 +42,36 @@ public class MeetingController {
     private final EventRepository eventRepository;
     private final UserRepository userRepository;
     private final EventParticipantRepository eventParticipantRepository;
+    private final AuditService auditService;
 
     public MeetingController(MeetingManager meetingManager,
                              EventRepository eventRepository,
                              UserRepository userRepository,
-                             EventParticipantRepository eventParticipantRepository) {
+                             EventParticipantRepository eventParticipantRepository,
+                             AuditService auditService) {
         this.meetingManager = meetingManager;
         this.eventRepository = eventRepository;
         this.userRepository = userRepository;
         this.eventParticipantRepository = eventParticipantRepository;
+        this.auditService = auditService;
+    }
+
+    @GetMapping("/history/{eventId}")
+    public ResponseEntity<?> getMeetingHistory(@PathVariable Long eventId) {
+        if (!eventRepository.existsById(eventId)) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(Map.of("message", "Event not found"));
+        }
+        return ResponseEntity.ok(auditService.getHistoryForEvent(eventId));
+    }
+
+    @GetMapping("/history/user/{userId}")
+    public ResponseEntity<?> getUserHistory(@PathVariable Long userId) {
+        if (!userRepository.existsById(userId)) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(Map.of("message", "User not found"));
+        }
+        return ResponseEntity.ok(auditService.getHistoryByUser(userId));
     }
 
     // ==========================================

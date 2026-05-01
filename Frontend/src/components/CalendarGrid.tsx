@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import RecurringEventBadge from './RecurringEventBadge'; 
+import RecurringEventBadge from './RecurringEventBadge';
+import MeetingHistoryPanel from './MeetingHistoryPanel';
 
 interface CalendarUser {
   id: number | string;
@@ -1147,6 +1148,8 @@ function CalendarGrid({ currentUser, events, viewMode, setViewMode, onEventDelet
                   {getEventTheme(selectedEvent).label}
                 </span>
               </div>
+
+              <MeetingHistoryPanel eventId={selectedEvent.id} />
             </div>
 
             {String(selectedEvent.organizer?.id) === String(currentUser?.id) && (

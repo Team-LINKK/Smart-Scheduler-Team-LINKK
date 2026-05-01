@@ -49,6 +49,9 @@ class MeetingManagerTest {
     @Mock
     private EventParticipantRepository participantRepository;
 
+    @Mock
+    private AuditService auditService;
+
     @InjectMocks
     private MeetingManager meetingManager;
 
@@ -66,7 +69,7 @@ class MeetingManagerTest {
     @Test
     void checkAvailabilityReturnsTrueWhenNoOverlap() {
         TimeSlot slot = new TimeSlot(LocalDateTime.of(2026, 3, 16, 10, 0), LocalDateTime.of(2026, 3, 16, 11, 0));
-        when(eventRepository.existsOverlappingEvent(1L, slot.getStart(), slot.getEnd())).thenReturn(false);
+        when(eventRepository.findOverlappingEvents(1L, slot.getStart(), slot.getEnd())).thenReturn(List.of());
 
         boolean available = meetingManager.checkAvailability(organizer, slot);
 
@@ -76,7 +79,9 @@ class MeetingManagerTest {
     @Test
     void checkAvailabilityReturnsFalseWhenOverlapExists() {
         TimeSlot slot = new TimeSlot(LocalDateTime.of(2026, 3, 16, 10, 0), LocalDateTime.of(2026, 3, 16, 11, 0));
-        when(eventRepository.existsOverlappingEvent(1L, slot.getStart(), slot.getEnd())).thenReturn(true);
+        Event existing = createMeeting(999L, Priority.MEDIUM);
+        existing.setStatus(MeetingState.CONFIRMED);
+        when(eventRepository.findOverlappingEvents(1L, slot.getStart(), slot.getEnd())).thenReturn(List.of(existing));
 
         boolean available = meetingManager.checkAvailability(organizer, slot);
 

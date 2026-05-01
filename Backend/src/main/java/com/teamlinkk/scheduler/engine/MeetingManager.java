@@ -33,11 +33,16 @@ public class MeetingManager {
     private final EventRepository eventRepository;
     private final UserRepository userRepository;
     private final EventParticipantRepository participantRepository;
+    private final AuditService auditService;
 
-    public MeetingManager(EventRepository eventRepository, UserRepository userRepository, EventParticipantRepository participantRepository) {
+    public MeetingManager(EventRepository eventRepository,
+                          UserRepository userRepository,
+                          EventParticipantRepository participantRepository,
+                          AuditService auditService) {
         this.eventRepository = eventRepository;
         this.userRepository = userRepository;
         this.participantRepository = participantRepository;
+        this.auditService = auditService;
     }
 
     public boolean checkAvailability(@NonNull User user, @NonNull TimeSlot timeSlot) {
@@ -103,16 +108,18 @@ public class MeetingManager {
 
         Event savedEvent = eventRepository.save(event);
 
-        savedEvent.setPrioritized(rescuedPrioritized); 
+        savedEvent.setPrioritized(rescuedPrioritized);
         savedEvent.setGuestEmails(rescuedNormalEmails);
         savedEvent.setMandatoryGuestEmails(rescuedMandatoryEmails);
 
         processGuestInvitations(savedEvent);
 
+        auditService.logCreate(savedEvent, organizer.getId());
+
         return savedEvent;
     }
 
-    @Transactional 
+    @Transactional
     @SuppressWarnings("null")
     public Event confirmAndReplace(@NonNull Event event) {
         User organizer = userRepository.findById(event.getOrganizer().getId())
@@ -129,6 +136,7 @@ public class MeetingManager {
         for (Event existingEvent : conflictingEvents) {
             int comparison = comparePriority(event.getPriority(), existingEvent.getPriority());
             if (comparison > 0) {
+                auditService.logCancel(existingEvent, organizer.getId());
                 eventRepository.delete(existingEvent);
             } else {
                 throw new ScheduleConflictException("Replacement failed because an existing event has equal or higher priority.");
@@ -148,7 +156,9 @@ public class MeetingManager {
         savedEvent.setMandatoryGuestEmails(rescuedMandatoryEmails);
 
         processGuestInvitations(savedEvent);
-        
+
+        auditService.logCreate(savedEvent, organizer.getId());
+
         return savedEvent;
     }
 
@@ -280,6 +290,7 @@ public class MeetingManager {
         // If a normal participant rejects, they just quietly decline and the meeting continues!
         if (newState == MeetingState.REJECTED && invitation.isMandatory()) {
             Event realEvent = eventRepository.findById(eventId).orElseThrow();
+            auditService.logCancel(realEvent, userId);
             realEvent.setStatus(MeetingState.CANCELLED);
             eventRepository.save(realEvent);
 
@@ -381,10 +392,12 @@ public class MeetingManager {
 
         } else if ("REJECT".equalsIgnoreCase(vote)) {
             // Revert event back to original time and status
+            MeetingState previousStatus = event.getStatus();
             event.setProposedStartTime(null);
             event.setProposedEndTime(null);
             event.setStatus(MeetingState.CONFIRMED);
             eventRepository.save(event);
+            auditService.logStatusChange(event, previousStatus, userId);
 
             // Notify everyone with CANCELLED state so they see the rejection alert
             for (EventParticipant p : allParticipants) {
@@ -420,12 +433,16 @@ public class MeetingManager {
         }
 
         // FIX 2: Apply the master proposed time safely to the event
+        LocalDateTime oldStart = event.getStartTime();
+        LocalDateTime oldEnd = event.getEndTime();
         event.setStartTime(event.getProposedStartTime());
         event.setEndTime(event.getProposedEndTime());
         event.setProposedStartTime(null);
         event.setProposedEndTime(null);
         event.setStatus(MeetingState.CONFIRMED);
         eventRepository.save(event);
+
+        auditService.logReschedule(event, oldStart, oldEnd, organizerId);
 
         // FIX 3: Confirm ALL mandatory participants (both the PROPOSER and the VOTERS)
         List<EventParticipant> allParticipants = participantRepository.findByEventId(eventId);
@@ -470,7 +487,10 @@ public class MeetingManager {
     public void cancelMeeting(long id) {
         Event event = eventRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Meeting with ID " + id + " not found"));
-        
+
+        Long performedByUserId = event.getOrganizer() != null ? event.getOrganizer().getId() : null;
+        auditService.logCancel(event, performedByUserId);
+
         event.setStatus(MeetingState.CANCELLED);
         eventRepository.save(event);
 
