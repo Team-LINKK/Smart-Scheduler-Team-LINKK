@@ -136,6 +136,7 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
 
   // Get the current day of the week for the dropdown label (e.g. "Weekly on Thursday")
   const currentDayOfWeek = parseInputDate(fromDate)?.toLocaleDateString('en-US', { weekday: 'long' }) || 'Day';
+  const currentDayOfMonth = parseInputDate(fromDate)?.getDate() ?? null;
 
   useEffect(() => {
     if (!requestedUser) return;
@@ -520,6 +521,7 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
               <option value="DAILY">Daily</option>
               <option value="WEEKLY">Weekly on {currentDayOfWeek}</option>
               <option value="WEEKDAYS">Every weekday (Monday to Friday)</option>
+              <option value="MONTHLY">Monthly{currentDayOfMonth ? ` on day ${currentDayOfMonth}` : ''}</option>
               <option value="CUSTOM">Custom...</option>
             </select>
 
@@ -540,6 +542,7 @@ function Sidebar({ currentUser, isSidebarOpen, setIsSidebarOpen, onEventSaved, r
                     <option value="DAILY">Daily</option>
                     <option value="WEEKLY">Weekly on {currentDayOfWeek}</option>
                     <option value="WEEKDAYS">Every weekday (Mon-Fri)</option>
+                    <option value="MONTHLY">Monthly{currentDayOfMonth ? ` on day ${currentDayOfMonth}` : ''}</option>
                   </select>
                 </div>
 

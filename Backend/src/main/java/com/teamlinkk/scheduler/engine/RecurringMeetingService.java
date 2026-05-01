@@ -226,6 +226,9 @@ public class RecurringMeetingService {
                 DayOfWeek dow = date.getDayOfWeek();
                 return dow != DayOfWeek.SATURDAY && dow != DayOfWeek.SUNDAY;
 
+            case MONTHLY:
+                return date.getDayOfMonth() == series.getSeriesStartDate().getDayOfMonth();
+
             default:
                 return false;
         }
