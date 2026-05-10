@@ -26,6 +26,7 @@ import com.teamlinkk.scheduler.models.OneOnOneMeeting;
 import com.teamlinkk.scheduler.models.TimeSlot;
 import com.teamlinkk.scheduler.models.User;
 import com.teamlinkk.scheduler.exception.ScheduleConflictException;
+import com.teamlinkk.scheduler.engine.strategy.ConflictResolutionStrategy;
 
 @Service
 public class MeetingManager {
@@ -34,20 +35,45 @@ public class MeetingManager {
     private final UserRepository userRepository;
     private final EventParticipantRepository participantRepository;
     private final AuditService auditService;
+    private final Map<String, ConflictResolutionStrategy> conflictStrategies;
 
     public MeetingManager(EventRepository eventRepository,
-                          UserRepository userRepository,
-                          EventParticipantRepository participantRepository,
-                          AuditService auditService) {
-        this.eventRepository = eventRepository;
-        this.userRepository = userRepository;
-        this.participantRepository = participantRepository;
-        this.auditService = auditService;
+                      UserRepository userRepository,
+                      EventParticipantRepository participantRepository,
+                      AuditService auditService,
+                      List<ConflictResolutionStrategy> strategies) {
+    this.eventRepository = eventRepository;
+    this.userRepository = userRepository;
+    this.participantRepository = participantRepository;
+    this.auditService = auditService;
+    this.conflictStrategies = strategies.stream()
+            .collect(java.util.stream.Collectors.toMap(
+                    ConflictResolutionStrategy::strategyKey,
+                    strategy -> strategy
+            ));
+    }
+
+    private ConflictResolutionStrategy organizerStrategy() {
+    ConflictResolutionStrategy strategy = conflictStrategies.get("ORGANIZER");
+    if (strategy == null) {
+        throw new IllegalStateException("Organizer conflict strategy not configured.");
+    }
+    return strategy;
+    }
+
+    private ConflictResolutionStrategy guestStrategy() {
+        ConflictResolutionStrategy strategy = conflictStrategies.get("GUEST");
+        if (strategy == null) {
+            throw new IllegalStateException("Guest conflict strategy not configured.");
+        }
+        return strategy;
     }
 
     public boolean checkAvailability(@NonNull User user, @NonNull TimeSlot timeSlot) {
-        List<Event> overlappingEvents = eventRepository.findOverlappingEvents(user.getId(), timeSlot.getStart(), timeSlot.getEnd());
-        return excludeCancelledEvents(overlappingEvents).isEmpty();
+        Event probe = new com.teamlinkk.scheduler.models.PersonalMeeting();
+        probe.setStartTime(timeSlot.getStart());
+        probe.setEndTime(timeSlot.getEnd());
+        return !organizerStrategy().hasConflict(probe, user.getId(), eventRepository);
     }
 
     @SuppressWarnings("null")
@@ -58,11 +84,14 @@ public class MeetingManager {
         event.setOrganizer(organizer);
         validateNoSelfInvitation(event, organizer);
         validateRequiredMembers(event);
-        TimeSlot slot = new TimeSlot(event.getStartTime(), event.getEndTime());
-        List<Event> conflictingEvents = excludeCancelledEvents(
-            eventRepository.findOverlappingEvents(organizer.getId(), slot.getStart(), slot.getEnd())
-        );
+
         Map<String, Object> response = new HashMap<>();
+
+        List<Event> conflictingEvents = organizerStrategy().findConflicts(
+                event,
+                organizer.getId(),
+                eventRepository
+        );
 
         if (conflictingEvents.isEmpty()) {
             response.put("action", "SAVE");
