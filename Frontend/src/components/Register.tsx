@@ -30,8 +30,30 @@ function Register({ onRegister, onBackToLogin }: RegisterProps) {
     setError('');
     setIsLoading(true);
 
-    if (name.trim() === '' || email.trim() === '' || password.trim() === '') {
+    const trimmedName = name.trim();
+    const trimmedEmail = email.trim();
+
+    if (trimmedName === '' || trimmedEmail === '' || password === '') {
       setError('All fields are required');
+      setIsLoading(false);
+      return;
+    }
+
+    if (trimmedName.length < 2 || trimmedName.length > 50) {
+      setError('Name must be between 2 and 50 characters');
+      setIsLoading(false);
+      return;
+    }
+
+    const emailPattern = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
+    if (!emailPattern.test(trimmedEmail)) {
+      setError('Please enter a valid email address');
+      setIsLoading(false);
+      return;
+    }
+
+    if (password.length < 6) {
+      setError('Password must be at least 6 characters');
       setIsLoading(false);
       return;
     }

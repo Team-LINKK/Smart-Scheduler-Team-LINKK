@@ -15,10 +15,14 @@ import org.springframework.web.bind.annotation.RequestParam;
 
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 @RestController
 @RequestMapping("/users")
 public class UserController {
+
+    private static final Pattern EMAIL_PATTERN =
+            Pattern.compile("^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$");
 
     private final UserRepository userRepository;
     private final AuthenticationRepository authenticationRepository;
@@ -32,11 +36,39 @@ public class UserController {
 
     @PostMapping("/register")
     public org.springframework.http.ResponseEntity<?> register(@RequestBody @NonNull Map<String, String> registrationData) {
-        // Extract user data
-        String name = registrationData.get("name").trim();
-        String email = registrationData.get("email").trim().toLowerCase(); 
+        String rawName = registrationData.get("name");
+        String rawEmail = registrationData.get("email");
         String password = registrationData.get("password");
-        
+
+        if (rawName == null || rawName.trim().isEmpty()) {
+            return org.springframework.http.ResponseEntity.badRequest()
+                    .body(Map.of("message", "Name is required"));
+        }
+        if (rawEmail == null || rawEmail.trim().isEmpty()) {
+            return org.springframework.http.ResponseEntity.badRequest()
+                    .body(Map.of("message", "Email is required"));
+        }
+        if (password == null || password.isEmpty()) {
+            return org.springframework.http.ResponseEntity.badRequest()
+                    .body(Map.of("message", "Password is required"));
+        }
+
+        String name = rawName.trim();
+        String email = rawEmail.trim().toLowerCase();
+
+        if (name.length() < 2 || name.length() > 50) {
+            return org.springframework.http.ResponseEntity.badRequest()
+                    .body(Map.of("message", "Name must be between 2 and 50 characters"));
+        }
+        if (!EMAIL_PATTERN.matcher(email).matches()) {
+            return org.springframework.http.ResponseEntity.badRequest()
+                    .body(Map.of("message", "Invalid email format"));
+        }
+        if (password.length() < 6) {
+            return org.springframework.http.ResponseEntity.badRequest()
+                    .body(Map.of("message", "Password must be at least 6 characters"));
+        }
+
         // Check if user with this email already exists
         if (userRepository.findByEmail(email).isPresent()) {
             return org.springframework.http.ResponseEntity
