@@ -93,5 +93,10 @@ public class GroupMeeting extends Event {
     public void cancel() {
         setStatus(MeetingState.CANCELLED);
     }
+
+    @Override
+    public GroupMeeting clone() {
+        return (GroupMeeting) super.clone();
+    }
 }
 

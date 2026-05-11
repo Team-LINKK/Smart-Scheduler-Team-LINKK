@@ -53,5 +53,10 @@ public class OneOnOneMeeting extends Event {
     public void cancel() {
         setStatus(MeetingState.CANCELLED);
     }
+
+    @Override
+    public OneOnOneMeeting clone() {
+        return (OneOnOneMeeting) super.clone();
+    }
 }
 

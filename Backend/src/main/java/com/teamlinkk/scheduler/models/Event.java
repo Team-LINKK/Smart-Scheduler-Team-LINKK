@@ -39,7 +39,7 @@ import jakarta.persistence.Table;
     @JsonSubTypes.Type(value = GroupMeeting.class, name = "GROUP")
 })
 @JsonIgnoreProperties(value = {"hibernateLazyInitializer", "handler"}, ignoreUnknown = true)
-public abstract class Event {
+public abstract class Event implements Cloneable {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -133,6 +133,23 @@ public abstract class Event {
     public void setPriority(Priority priority) { this.priority = priority; }
     public abstract void confirm();
     public abstract void cancel();
+
+    @Override
+    public Event clone() {
+        try {
+            Event copy = (Event) super.clone();
+            copy.id = 0;
+            if (this.guestEmails != null) {
+                copy.guestEmails = new java.util.ArrayList<>(this.guestEmails);
+            }
+            if (this.mandatoryGuestEmails != null) {
+                copy.mandatoryGuestEmails = new java.util.ArrayList<>(this.mandatoryGuestEmails);
+            }
+            return copy;
+        } catch (CloneNotSupportedException e) {
+            throw new AssertionError("Event supports cloning", e);
+        }
+    }
     public java.util.List<String> getGuestEmails() { return guestEmails; }
     public void setGuestEmails(java.util.List<String> guestEmails) { this.guestEmails = guestEmails; }
     public java.util.List<String> getMandatoryGuestEmails() { return mandatoryGuestEmails; }

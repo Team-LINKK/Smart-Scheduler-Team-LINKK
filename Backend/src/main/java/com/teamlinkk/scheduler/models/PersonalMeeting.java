@@ -36,4 +36,9 @@ public class PersonalMeeting extends Event {
     public void cancel() {
         setStatus(MeetingState.CANCELLED);
     }
+
+    @Override
+    public PersonalMeeting clone() {
+        return (PersonalMeeting) super.clone();
+    }
 }

@@ -33,6 +33,8 @@ public class RecurringMeetingService {
     private final EventRepository eventRepository;
     private final MeetingManager meetingManager;
 
+    private Event seriesPrototype;
+
     public RecurringMeetingService(RecurringMeetingRepository recurringMeetingRepository,
                                    EventRepository eventRepository,
                                    MeetingManager meetingManager) {
@@ -234,10 +236,7 @@ public class RecurringMeetingService {
         }
     }
 
-    private Event buildOccurrenceEvent(RecurringMeeting series, LocalDate date) {
-        LocalDateTime start = LocalDateTime.of(date, series.getStartTime());
-        LocalDateTime end   = start.plusMinutes(series.getDurationMinutes());
-
+    private Event buildPrototype(RecurringMeeting series) {
         int totalGuests = 0;
         if (series.getGuestEmails() != null && !series.getGuestEmails().trim().isEmpty()) {
             totalGuests += series.getGuestEmails().split(",").length;
@@ -246,40 +245,50 @@ public class RecurringMeetingService {
             totalGuests += series.getMandatoryGuestEmails().split(",").length;
         }
 
-        Event event;
+        Event prototype;
         if (totalGuests == 0) {
-            event = new com.teamlinkk.scheduler.models.PersonalMeeting();
+            prototype = new com.teamlinkk.scheduler.models.PersonalMeeting();
         } else if (totalGuests == 1) {
-            event = new com.teamlinkk.scheduler.models.OneOnOneMeeting();
+            prototype = new com.teamlinkk.scheduler.models.OneOnOneMeeting();
         } else {
-            event = new com.teamlinkk.scheduler.models.GroupMeeting();
+            prototype = new com.teamlinkk.scheduler.models.GroupMeeting();
         }
-        
-        event.setTitle(series.getTitle() + " (Recurring)");
-        event.setDescription(series.getDescription());
-        event.setStartTime(start);
-        event.setEndTime(end);
-        event.setPriority(series.getPriority());
-        event.setStatus(MeetingState.CONFIRMED); 
-        
+
+        prototype.setTitle(series.getTitle() + " (Recurring)");
+        prototype.setDescription(series.getDescription());
+        prototype.setPriority(series.getPriority());
+        prototype.setStatus(MeetingState.CONFIRMED);
+
         User organizer = new User();
         organizer.setId(series.getOrganiser().getId());
-        event.setOrganizer(organizer); 
-        
+        prototype.setOrganizer(organizer);
+
         if (series.getGuestEmails() != null && !series.getGuestEmails().trim().isEmpty()) {
-            event.setGuestEmails(Arrays.asList(series.getGuestEmails().split("\\s*,\\s*")));
+            prototype.setGuestEmails(Arrays.asList(series.getGuestEmails().split("\\s*,\\s*")));
         } else {
-            event.setGuestEmails(new ArrayList<>());
+            prototype.setGuestEmails(new ArrayList<>());
         }
 
         if (series.getMandatoryGuestEmails() != null && !series.getMandatoryGuestEmails().trim().isEmpty()) {
-            event.setMandatoryGuestEmails(Arrays.asList(series.getMandatoryGuestEmails().split("\\s*,\\s*")));
+            prototype.setMandatoryGuestEmails(Arrays.asList(series.getMandatoryGuestEmails().split("\\s*,\\s*")));
         } else {
-            event.setMandatoryGuestEmails(new ArrayList<>());
+            prototype.setMandatoryGuestEmails(new ArrayList<>());
         }
-        
-        event.setParentRecurringId(series.getId());
 
-        return event;
+        prototype.setParentRecurringId(series.getId());
+
+        return prototype;
+    }
+
+    private Event buildOccurrenceEvent(RecurringMeeting series, LocalDate date) {
+        if (seriesPrototype == null || !seriesPrototype.getParentRecurringId().equals(series.getId())) {
+            seriesPrototype = buildPrototype(series);
+        }
+
+        Event occurrence = seriesPrototype.clone();
+        LocalDateTime start = LocalDateTime.of(date, series.getStartTime());
+        occurrence.setStartTime(start);
+        occurrence.setEndTime(start.plusMinutes(series.getDurationMinutes()));
+        return occurrence;
     }
 }
