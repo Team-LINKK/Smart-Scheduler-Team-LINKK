@@ -19,11 +19,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.teamlinkk.scheduler.dao.EventParticipantRepository;
-import com.teamlinkk.scheduler.dao.EventRepository;
-import com.teamlinkk.scheduler.dao.UserRepository;
-import com.teamlinkk.scheduler.engine.AuditService;
-import com.teamlinkk.scheduler.engine.MeetingManager;
+import com.teamlinkk.scheduler.engine.SchedulingFacade;
 import com.teamlinkk.scheduler.enums.MeetingState;
 import com.teamlinkk.scheduler.exception.ScheduleConflictException;
 import com.teamlinkk.scheduler.models.Event;
@@ -35,43 +31,31 @@ import com.teamlinkk.scheduler.models.User;
 
 @RestController
 @RequestMapping("/meetings")
-@CrossOrigin(origins = "http://localhost:5173") 
+@CrossOrigin(origins = "http://localhost:5173")
 public class MeetingController {
 
-    private final MeetingManager meetingManager;
-    private final EventRepository eventRepository;
-    private final UserRepository userRepository;
-    private final EventParticipantRepository eventParticipantRepository;
-    private final AuditService auditService;
+    private final SchedulingFacade facade;
 
-    public MeetingController(MeetingManager meetingManager,
-                             EventRepository eventRepository,
-                             UserRepository userRepository,
-                             EventParticipantRepository eventParticipantRepository,
-                             AuditService auditService) {
-        this.meetingManager = meetingManager;
-        this.eventRepository = eventRepository;
-        this.userRepository = userRepository;
-        this.eventParticipantRepository = eventParticipantRepository;
-        this.auditService = auditService;
+    public MeetingController(SchedulingFacade facade) {
+        this.facade = facade;
     }
 
     @GetMapping("/history/{eventId}")
     public ResponseEntity<?> getMeetingHistory(@PathVariable Long eventId) {
-        if (!eventRepository.existsById(eventId)) {
+        if (!facade.eventExists(eventId)) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
                     .body(Map.of("message", "Event not found"));
         }
-        return ResponseEntity.ok(auditService.getHistoryForEvent(eventId));
+        return ResponseEntity.ok(facade.getHistoryForEvent(eventId));
     }
 
     @GetMapping("/history/user/{userId}")
     public ResponseEntity<?> getUserHistory(@PathVariable Long userId) {
-        if (!userRepository.existsById(userId)) {
+        if (!facade.userExists(userId)) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
                     .body(Map.of("message", "User not found"));
         }
-        return ResponseEntity.ok(auditService.getHistoryByUser(userId));
+        return ResponseEntity.ok(facade.getHistoryByUser(userId));
     }
 
     // ==========================================
@@ -79,7 +63,7 @@ public class MeetingController {
     // ==========================================
     
     private void populateParticipantMaps(Map<Long, List<String>> guestMap, Map<Long, List<String>> mandatoryMap) {
-        List<EventParticipant> allParticipants = eventParticipantRepository.findAll();
+        List<EventParticipant> allParticipants = facade.findAllParticipants();
         for (EventParticipant p : allParticipants) {
             if (p.getEvent() != null && p.getUser() != null) {
                 Long eventId = p.getEvent().getId();
@@ -146,19 +130,17 @@ public class MeetingController {
             @PathVariable Long userId,
             @PathVariable Long eventId) {
 
-        if (!userRepository.existsById(userId)) {
+        if (!facade.userExists(userId)) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", "User not found"));
         }
 
-        Event event = eventRepository.findById(eventId)
+        Event event = facade.findEvent(eventId)
                 .orElseThrow(() -> new IllegalArgumentException("Event not found"));
 
-        // Check organizer-side overlaps for this user
-        List<Event> organizerConflicts = eventRepository.findOverlappingEvents(
+        List<Event> organizerConflicts = facade.findOverlappingEvents(
                 userId, event.getStartTime(), event.getEndTime());
 
-        // Check guest-side overlaps for this user
-        List<Event> guestConflicts = eventRepository.findOverlappingGuestEvents(
+        List<Event> guestConflicts = facade.findOverlappingGuestEvents(
                 userId, event.getStartTime(), event.getEndTime());
 
         // Merge, exclude the event being accepted itself
@@ -199,7 +181,7 @@ public class MeetingController {
         Map<Long, List<String>> guestMap = new HashMap<>();
         Map<Long, List<String>> mandatoryMap = new HashMap<>();
         populateParticipantMaps(guestMap, mandatoryMap);
-        List<Map<String, Object>> dtos = eventRepository.findAll().stream()
+        List<Map<String, Object>> dtos = facade.findAllEvents().stream()
                 .map(event -> toEventDTO(event, guestMap, mandatoryMap, false))
                 .collect(Collectors.toList());
                 
@@ -208,15 +190,14 @@ public class MeetingController {
 
     @GetMapping("/organized/{userId}")
     public ResponseEntity<?> getOrganizedMeetings(@PathVariable Long userId) {
-        if (!userRepository.existsById(userId)) {
+        if (!facade.userExists(userId)) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", "User not found"));
         }
         Map<Long, List<String>> guestMap = new HashMap<>();
         Map<Long, List<String>> mandatoryMap = new HashMap<>();
         populateParticipantMaps(guestMap, mandatoryMap);
-        
-        // Securely filter: ONLY return events where this specific user is the Organizer
-        List<Map<String, Object>> dtos = eventRepository.findAll().stream()
+
+        List<Map<String, Object>> dtos = facade.findAllEvents().stream()
                 .filter(event -> event.getOrganizer() != null && event.getOrganizer().getId() == userId)
                 .map(event -> toEventDTO(event, guestMap, mandatoryMap, false))
                 .collect(Collectors.toList());
@@ -226,16 +207,16 @@ public class MeetingController {
 
     @GetMapping("/requests/{userId}")
     public ResponseEntity<?> getPendingMeetingRequests(@PathVariable Long userId) {
-        if (!userRepository.existsById(userId)) {
+        if (!facade.userExists(userId)) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", "User not found"));
         }
-        
+
         Map<Long, List<String>> guestMap = new HashMap<>();
         Map<Long, List<String>> mandatoryMap = new HashMap<>();
         populateParticipantMaps(guestMap, mandatoryMap);
 
-        List<Map<String, Object>> requestedEvents = eventParticipantRepository
-                .findByUserIdAndResponseState(userId, MeetingState.PENDING)
+        List<Map<String, Object>> requestedEvents = facade
+                .findParticipantsByUserAndState(userId, MeetingState.PENDING)
                 .stream()
                 .filter(p -> p.getEvent() != null)
                 .map(p -> {
@@ -250,17 +231,17 @@ public class MeetingController {
 
     @GetMapping("/confirmed/{userId}")
     public ResponseEntity<?> getConfirmedGuestMeetings(@PathVariable Long userId) {
-        if (!userRepository.existsById(userId)) {
+        if (!facade.userExists(userId)) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", "User not found"));
         }
-        
+
         Map<Long, List<String>> guestMap = new HashMap<>();
         Map<Long, List<String>> mandatoryMap = new HashMap<>();
         populateParticipantMaps(guestMap, mandatoryMap);
         List<MeetingState> activeStates = List.of(MeetingState.CONFIRMED, MeetingState.PROPOSED, MeetingState.RESCHEDULE_REQUIRED);
 
-        List<Map<String, Object>> confirmedEvents = eventParticipantRepository
-                .findAllByUserIdAndResponseStateIn(userId, activeStates) // You'll need to add this method to your Repository
+        List<Map<String, Object>> confirmedEvents = facade
+                .findParticipantsByUserAndStates(userId, activeStates)
                 .stream().map(EventParticipant::getEvent).filter(event -> event != null)
                 .map(event -> toEventDTO(event, guestMap, mandatoryMap, false))
                 .collect(Collectors.toList());
@@ -270,7 +251,7 @@ public class MeetingController {
 
     @GetMapping("/on-hold/{userId}")
     public ResponseEntity<?> getOnHoldMeetings(@PathVariable Long userId) {
-        if (!userRepository.existsById(userId)) {
+        if (!facade.userExists(userId)) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", "User not found"));
         }
 
@@ -278,8 +259,8 @@ public class MeetingController {
         Map<Long, List<String>> mandatoryMap = new HashMap<>();
         populateParticipantMaps(guestMap, mandatoryMap);
 
-        List<Map<String, Object>> onHoldEvents = eventParticipantRepository
-                .findByUserIdAndResponseState(userId, MeetingState.ON_HOLD)
+        List<Map<String, Object>> onHoldEvents = facade
+                .findParticipantsByUserAndState(userId, MeetingState.ON_HOLD)
                 .stream()
                 .map(EventParticipant::getEvent)
                 .filter(event -> event != null && event.getStatus() != MeetingState.CANCELLED)
@@ -287,8 +268,7 @@ public class MeetingController {
                     Map<String, Object> dto = toEventDTO(event, guestMap, mandatoryMap, false);
                     dto.put("_isOnHold", true);
 
-                    // Count how many mandatory participants are still PENDING
-                    List<EventParticipant> allParticipants = eventParticipantRepository.findByEventId(event.getId());
+                    List<EventParticipant> allParticipants = facade.findParticipantsByEventId(event.getId());
                     long pendingMandatoryCount = allParticipants.stream()
                             .filter(EventParticipant::isMandatory)
                             .filter(p -> p.getResponseState() == MeetingState.PENDING
@@ -312,7 +292,7 @@ public class MeetingController {
 
     @GetMapping("/renegotiating/{userId}")
     public ResponseEntity<?> getRenegotiatingMeetings(@PathVariable Long userId) {
-        if (!userRepository.existsById(userId)) {
+        if (!facade.userExists(userId)) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", "User not found"));
         }
 
@@ -320,14 +300,13 @@ public class MeetingController {
         Map<Long, List<String>> mandatoryMap = new HashMap<>();
         populateParticipantMaps(guestMap, mandatoryMap);
 
-        // Get all RESCHEDULE_REQUIRED participants for this user
-        List<EventParticipant> renegotiating = eventParticipantRepository
-                .findByUserIdAndResponseState(userId, MeetingState.RESCHEDULE_REQUIRED);
+        List<EventParticipant> renegotiating = facade
+                .findParticipantsByUserAndState(userId, MeetingState.RESCHEDULE_REQUIRED);
 
         List<Map<String, Object>> result = new ArrayList<>();
         for (EventParticipant p : renegotiating) {
             if (p.getEvent() == null) continue;
-            Event event = eventRepository.findById(p.getEvent().getId())
+            Event event = facade.findEvent(p.getEvent().getId())
                     .orElse(null);
             if (event == null) continue;
 
@@ -337,8 +316,7 @@ public class MeetingController {
             dto.put("_proposedStartTime", event.getProposedStartTime());
             dto.put("_proposedEndTime", event.getProposedEndTime());
 
-            // Find who proposed it
-            List<EventParticipant> allP = eventParticipantRepository.findByEventId(event.getId());
+            List<EventParticipant> allP = facade.findParticipantsByEventId(event.getId());
             allP.stream()
                 .filter(ep -> ep.getResponseState() == MeetingState.PROPOSED)
                 .findFirst()
@@ -356,14 +334,14 @@ public class MeetingController {
 
     @PostMapping("/check-availability")
     public ResponseEntity<String> checkAvailability(@RequestBody NewMeetingRequest request) {
-        User organizer = userRepository.findById(request.organizerId()).orElse(null);
+        User organizer = facade.findUser(request.organizerId()).orElse(null);
         if (organizer == null) return ResponseEntity.badRequest().body("Organizer not found");
 
         LocalDateTime start = request.startTime();
         LocalDateTime end = request.endTime();
         TimeSlot timeSlot = new TimeSlot(start, end);
 
-        boolean available = meetingManager.checkAvailability(organizer, timeSlot);
+        boolean available = facade.checkAvailability(organizer, timeSlot);
         String result = available ? "AVAILABLE" : "NOT_AVAILABLE";
         return ResponseEntity.ok(result);
     }
@@ -371,15 +349,15 @@ public class MeetingController {
     @PostMapping("/schedule")
     public ResponseEntity<?> schedule(@RequestBody Event event) {
         try {
-            if (event.getOrganizer() == null || !userRepository.existsById(event.getOrganizer().getId())) {
+            if (event.getOrganizer() == null || !facade.userExists(event.getOrganizer().getId())) {
                 return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", "Error: Organizer not found."));
             }
 
-            Map<String, Object> validation = meetingManager.validateEvent(event);
+            Map<String, Object> validation = facade.validateEvent(event);
             String action = (String) validation.get("action");
 
             if ("SAVE".equals(action)) {
-                Event savedEvent = meetingManager.addEvent(event);
+                Event savedEvent = facade.addEvent(event);
                 return ResponseEntity.ok(Map.of("message", "Success", "action", "SAVED", "event", savedEvent));
             }
 
@@ -397,11 +375,11 @@ public class MeetingController {
                                         @RequestParam(defaultValue = "7") int lookAheadDays,
                                         @RequestParam(defaultValue = "5") int maxAlternatives) {
         try {
-            if (event.getOrganizer() == null || !userRepository.existsById(event.getOrganizer().getId())) {
+            if (event.getOrganizer() == null || !facade.userExists(event.getOrganizer().getId())) {
                 return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", "Error: Organizer not found."));
             }
 
-            Map<String, Object> options = meetingManager.findAutoAdjustOptions(event, lookAheadDays, maxAlternatives);
+            Map<String, Object> options = facade.findAutoAdjustOptions(event, lookAheadDays, maxAlternatives);
             return ResponseEntity.ok(options);
         } catch (IllegalArgumentException e) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("message", e.getMessage(), "action", "REJECT"));
@@ -411,10 +389,10 @@ public class MeetingController {
     @PostMapping("/schedule/confirm-replace")
     public ResponseEntity<?> confirmReplace(@RequestBody Event event) {
         try {
-            if (event.getOrganizer() == null || !userRepository.existsById(event.getOrganizer().getId())) {
+            if (event.getOrganizer() == null || !facade.userExists(event.getOrganizer().getId())) {
                 return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", "Error: Organizer not found."));
             }
-            Event savedEvent = meetingManager.confirmAndReplace(event);
+            Event savedEvent = facade.confirmAndReplace(event);
             return ResponseEntity.ok(Map.of("message", "Success", "action", "REPLACED", "event", savedEvent));
         } catch (ScheduleConflictException e) {
             return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("message", "Conflict", "action", "REJECT", "error", e.getMessage()));
@@ -426,7 +404,7 @@ public class MeetingController {
     @DeleteMapping("/cancel/{id}")
     public ResponseEntity<?> cancelMeeting(@PathVariable long id) {
         try {
-            meetingManager.cancelMeeting(id);
+            facade.cancelMeeting(id);
             return ResponseEntity.ok(Map.of("message", "Meeting canceled successfully"));
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", "Meeting not found", "error", e.getMessage() != null ? e.getMessage() : "Error"));
@@ -442,22 +420,18 @@ public class MeetingController {
             @RequestParam String action) {
         try {
             // Find the specific event the user clicked on
-            Event currentEvent = eventRepository.findById(eventId).orElse(null);
+            Event currentEvent = facade.findEvent(eventId).orElse(null);
 
             if (currentEvent != null && currentEvent.getParentRecurringId() != null) {
-                // 🚀 SMART FIX: It's a recurring series! 
-                // Fetch ALL occurrences in this series and bulk-update the user's response
-                List<Event> seriesEvents = eventRepository.findAllByParentRecurringId(currentEvent.getParentRecurringId());
+                List<Event> seriesEvents = facade.findAllByParentRecurringId(currentEvent.getParentRecurringId());
                 for (Event e : seriesEvents) {
                     try {
-                        meetingManager.respondToInvitation(userId, e.getId(), action);
+                        facade.respondToInvitation(userId, e.getId(), action);
                     } catch (Exception ignored) {
-                        // Ignore silently if they already responded to a specific occurrence
                     }
                 }
             } else {
-                // Standard one-off meeting response
-                meetingManager.respondToInvitation(userId, eventId, action);
+                facade.respondToInvitation(userId, eventId, action);
             }
             
             return ResponseEntity.ok(Map.of("message", "Successfully updated invitation status to " + action));
@@ -476,7 +450,7 @@ public class MeetingController {
             @PathVariable Long eventId,
             @RequestBody CounterProposalRequest request) {
         try {
-            meetingManager.proposeNewTime(userId, eventId, request.newStart(), request.newEnd());
+            facade.proposeNewTime(userId, eventId, request.newStart(), request.newEnd());
             return ResponseEntity.ok(Map.of("message", "Counter-proposal submitted successfully."));
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("error", e.getMessage() != null ? e.getMessage() : "Error"));
@@ -491,7 +465,7 @@ public class MeetingController {
             @PathVariable Long userId,
             @RequestBody ProposalVoteRequest request) {
         try {
-            meetingManager.voteOnProposal(userId, eventId, request.vote());
+            facade.voteOnProposal(userId, eventId, request.vote());
             return ResponseEntity.ok(Map.of("message", "Vote recorded: " + request.vote()));
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST)
@@ -505,7 +479,7 @@ public class MeetingController {
             @PathVariable Long eventId,
             @PathVariable Long guestId) {
         try {
-            meetingManager.acceptCounterProposal(organizerId, eventId, guestId);
+            facade.acceptCounterProposal(organizerId, eventId, guestId);
             return ResponseEntity.ok(Map.of("message", "Counter-proposal accepted."));
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("error", e.getMessage() != null ? e.getMessage() : "Error"));
@@ -514,12 +488,12 @@ public class MeetingController {
 
     @GetMapping("/proposals/{organizerId}")
     public ResponseEntity<?> getCounterProposals(@PathVariable Long organizerId) {
-        if (!userRepository.existsById(organizerId)) {
+        if (!facade.userExists(organizerId)) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", "User not found"));
         }
-        
-        List<EventParticipant> proposals = eventParticipantRepository
-                .findByEvent_Organizer_IdAndResponseState(organizerId, MeetingState.PROPOSED); // <--- FIXED
+
+        List<EventParticipant> proposals = facade
+                .findParticipantsByOrganizerAndState(organizerId, MeetingState.PROPOSED);
         
         List<Map<String, Object>> response = proposals.stream().map(p -> {
             Map<String, Object> map = new java.util.HashMap<>();
@@ -538,11 +512,11 @@ public class MeetingController {
 
     @GetMapping("/alerts/{userId}")
     public ResponseEntity<?> getAlerts(@PathVariable Long userId) {
-        List<EventParticipant> rejectedByGuests = eventParticipantRepository
-                .findByEvent_Organizer_IdAndResponseState(userId, MeetingState.REJECTED);
-        
-        List<EventParticipant> cancelledByOrganizer = eventParticipantRepository
-                .findByUserIdAndResponseState(userId, MeetingState.CANCELLED);
+        List<EventParticipant> rejectedByGuests = facade
+                .findParticipantsByOrganizerAndState(userId, MeetingState.REJECTED);
+
+        List<EventParticipant> cancelledByOrganizer = facade
+                .findParticipantsByUserAndState(userId, MeetingState.CANCELLED);
 
         List<Map<String, Object>> alerts = new ArrayList<>();
         
@@ -565,7 +539,7 @@ public class MeetingController {
 
     @DeleteMapping("/alerts/dismiss/{participantId}")
     public ResponseEntity<?> dismissAlert(@PathVariable Long participantId) {
-        eventParticipantRepository.deleteById(participantId);
+        facade.deleteParticipant(participantId);
         return ResponseEntity.ok(Map.of("message", "Alert dismissed"));
     }
 }
