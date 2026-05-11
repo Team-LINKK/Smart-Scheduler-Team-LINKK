@@ -2,6 +2,7 @@ package com.teamlinkk.scheduler.models;
 
 import com.teamlinkk.scheduler.enums.MeetingState;
 import com.teamlinkk.scheduler.enums.Priority;
+import com.teamlinkk.scheduler.models.iterator.ParticipantIterator;
 import jakarta.persistence.DiscriminatorValue;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Transient;
@@ -9,15 +10,12 @@ import jakarta.persistence.Transient;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Iterator;
 import java.util.List;
 
-/**
- * Represents a group meeting with multiple participants.
- * Inherits common behavior from Event and adds group-specific rules.
- */
 @Entity
 @DiscriminatorValue("GROUP")
-public class GroupMeeting extends Event {
+public class GroupMeeting extends Event implements Iterable<EventParticipant> {
 
     @Transient
     private final List<EventParticipant> participants = new ArrayList<>();
@@ -37,6 +35,11 @@ public class GroupMeeting extends Event {
         super(id, title, description, startTime, endTime, organizer, status, priority);
     }
 
+    @Override
+    public Iterator<EventParticipant> iterator() {
+        return new ParticipantIterator(participants);
+    }
+
     public List<EventParticipant> getParticipants() {
         return Collections.unmodifiableList(participants);
     }
@@ -51,15 +54,9 @@ public class GroupMeeting extends Event {
         participants.remove(participant);
     }
 
-    /**
-     * Checks if the meeting has reached a minimum quorum of confirmed participants.
-     *
-     * @param minimumConfirmed number of participants required to be confirmed
-     * @return true if quorum is met, false otherwise
-     */
     public boolean hasQuorum(int minimumConfirmed) {
         int confirmedCount = 0;
-        for (EventParticipant participant : participants) {
+        for (EventParticipant participant : this) {
             if (participant.getResponseState() == MeetingState.CONFIRMED) {
                 confirmedCount++;
             }
@@ -67,15 +64,8 @@ public class GroupMeeting extends Event {
         return confirmedCount >= minimumConfirmed;
     }
 
-    /**
-     * Checks whether all high-priority participants have confirmed.
-     * This method reuses the former "essential" semantics by treating
-     * HIGH event priority as essential.
-     *
-     * @return true if all high-priority participants are confirmed, false otherwise
-     */
     public boolean areAllEssentialParticipantsConfirmed() {
-        for (EventParticipant participant : participants) {
+        for (EventParticipant participant : this) {
             if (participant.getEventPriority() == Priority.HIGH
                     && participant.getResponseState() != MeetingState.CONFIRMED) {
                 return false;
