@@ -90,7 +90,7 @@ function Login({ onLogin, onSwitchToRegister }: LoginProps) {
               Organize meetings, coordinate faster, and keep every agenda moving in one calm workspace.
             </p>
             <div className="mt-6 flex items-center gap-2 rounded-2xl border border-white/10 bg-white/8 px-4 py-3 text-sm text-slate-100 backdrop-blur-md">
-              <Sparkles className="h-4 w-4 text-cyan-200" />
+              {/* <Sparkles className="h-4 w-4 text-cyan-200" /> */}
               <span>Build Your Own Time</span>
             </div>
           </div>
