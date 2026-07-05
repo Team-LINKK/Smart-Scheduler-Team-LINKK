@@ -4,6 +4,7 @@
 <div align="center">
   <img src="https://img.shields.io/badge/React_19-20232A?style=for-the-badge&logo=react&logoColor=61DAFB" alt="React 19" />
   <img src="https://img.shields.io/badge/Spring_Boot_3.2.5-6DB33F?style=for-the-badge&logo=spring&logoColor=white" alt="Spring Boot 3.2.5" />
+  <img src="https://img.shields.io/badge/Java_17-ED8B00?style=for-the-badge&logo=java&logoColor=white" alt="Java 17" />
   <img src="https://img.shields.io/badge/MySQL_8-4479A1?style=for-the-badge&logo=mysql&logoColor=white" alt="MySQL 8" />
   <img src="https://img.shields.io/badge/TypeScript-007ACC?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript" />
 </div>
@@ -19,8 +20,7 @@ Traditional scheduling tools often become passive logs rather than active manage
 * **Total Schedule Control:** Maintain complete authority over your time, no one can add an event to your calendar without your explicit approval.
 * **Flexible Responses:** Easily accept, reject or propose alternative times for any incoming meeting requests.
 * **Dynamic Conflict Resolution:** A priority based engine intelligently suggests which meetings to keep, move or reject during overlaps.
-* **Automated Communication:** A notification layer that sends status updates and alerts the primary user of critical schedule changes.
-* **Comprehensive Audit Trail:** Keeps a clear record of your meeting history, so you can always track what was created, rescheduled or canceled.
+* **Notifies Changes:** A notification layer that sends status updates and alerts the primary user of critical schedule changes.
 
 ## 🧠 System Architecture
 
