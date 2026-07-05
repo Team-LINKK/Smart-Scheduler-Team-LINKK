@@ -9,18 +9,22 @@
 </div>
 
 
-Traditional scheduling tools often become passive logs rather than active management systems. This Intelligent Scheduling & Time Management System acts as a proactive management layer that analyzes events for viability, manages priorities during conflicts, and automatically adjusts to disruptions.
+Traditional scheduling tools often become passive logs rather than active management systems. This Intelligent Scheduling & Time Management System acts as a proactive management layer that analyzes events for viability, manages priorities during conflicts and automatically adjusts to disruptions.
+
 
 ## 🚀 Key Features
 
+* **Personal Calendar Management:** Maintain your own internal calendar to seamlessly schedule events and plan your entire day.
+* **Versatile Meeting Types:** Easily schedule personal tasks, one on one sessions, group meetings and recurring events.
+* **Total Schedule Control:** Maintain complete authority over your time, no one can add an event to your calendar without your explicit approval.
+* **Flexible Responses:** Easily accept, reject or propose alternative times for any incoming meeting requests.
 * **Dynamic Conflict Resolution:** A priority based engine intelligently suggests which meetings to keep, move or reject during overlaps.
-* **Minimum Quorum Enforcement:** Identifies if a meeting is viable based on the attendance of mandatory "must-have" participants.
-* **Automated Communication:** A notification layer that sends status updates and alerts the user of changes.
-* **Audit Trail:** Meeting history exposed per event and per user for full traceability.
+* **Automated Communication:** A notification layer that sends status updates and alerts the primary user of critical schedule changes.
+* **Comprehensive Audit Trail:** Keeps a clear record of your meeting history, so you can always track what was created, rescheduled or canceled.
 
 ## 🧠 System Architecture
 
-The application follows a classic 3-tier architecture, consisting of a React SPA, a Spring Boot REST API, and a MySQL database.
+The application follows a classic 3-tier architecture, consisting of a React SPA, a Spring Boot REST API and a MySQL database.
 
 ```mermaid
 flowchart LR
@@ -65,17 +69,16 @@ Edit `Backend/src/main/resources/application.properties` with your MySQL credent
 cd Backend
 mvn spring-boot:run
 ```
-* **API base:** `http://localhost:8080`
-* **Swagger UI Docs:** `http://localhost:8080/swagger-ui.html`
-* **DB Smoke Test:** `GET http://localhost:8080/test-db`
 
 ### 3. Run the Frontend
+
+* Ensure the backend is running first
+  
 ```bash
 cd Frontend
 npm install
 npm run dev
 ```
-* **UI base:** `http://localhost:5173` (ensure the backend is running first).
 
 
 ## 👥 Team LINKK
